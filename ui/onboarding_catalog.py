@@ -336,6 +336,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_calculators",
+        category="tt_tools",
+        web_only=True,
+        title={"en": "Small calculators", "de": "Kleine Rechner", "es": "Calculadoras pequeñas", "zh": "小型计算器"},
+        summary={"en": "Tutorial: yarn count converter with filaments, plies and notation reader; Jet ROI for one jet and as a multi-jet comparison; air supply network with connecting, pressure check and optimizing.",
+                 "de": "Tutorial: Garnfeinheit umrechnen mit Filamenten, Fachung und Bezeichnung lesen; Düsen-ROI für eine Düse und als Mehrfach-Vergleich; Druckluftnetz mit Verbinden, Druckprüfung und Optimieren.",
+                 "es": "Tutorial: conversor de título con filamentos, cabos y lectura de designaciones; ROI de boquillas para una y en comparación múltiple; red de aire comprimido con conexiones, control de presión y optimización.",
+                 "zh": "教程：纱线细度换算（单丝、股数、读取标注）；单个喷嘴及多喷嘴比较的投资回报计算；压缩空气管网的连接、压力检查和优化。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

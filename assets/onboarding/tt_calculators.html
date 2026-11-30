@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Small calculators</title>
+<!-- TrippleT tutorial "Small calculators" (area "tripplet", group Werkzeuge, web only): frontend/src/pages/YarnCount.tsx
+     (ui/yarn_count.py), JetRoi.tsx (ui/jet_roi.py), AirSupply.tsx (ui/air_network.py). Engine tutorial.js + tutorial.css, texts in
+     tt_calculators_texts.js. Yarn count: same conversion rules as ui/yarn_count.py. Jet ROI: same approximation as ui/jet_roi.py for
+     manually entered jets (Cd x D^2 x holes x p_abs); demo jets with invented geometry. Air Supply: invented example network with
+     fixed demo numbers - no physics here (TrippleT computes it on the server).
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.c-card{background:#fff;border:1px solid var(--m-line);border-radius:6px;padding:8px;font-size:11px}
+.c-card h5{margin:0 0 6px;font-size:12px}
+.c-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.c-card input,.c-card select{font:inherit;font-size:11px;padding:2px 5px;border:1px solid var(--m-line);border-radius:4px}
+.c-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.yc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.yc-tile{border:1px solid var(--m-line);border-radius:6px;padding:6px;cursor:pointer}.yc-tile.on,.yc-u.on{background:#E7EFE8;border-color:#1D983A}
+.yc-tile .u{font-size:10px;color:#52606D}.yc-tile .v{font-size:18px;font-weight:700}
+.yc-u{display:flex;justify-content:space-between;gap:6px;padding:2px 5px;border-radius:4px;cursor:pointer;border:1px solid transparent}.yc-u:hover{background:#F4F6F8}
+.yc-u small{color:#888}.c-copy{font-size:9px;border:1px solid var(--m-line);border-radius:3px;padding:0 4px;margin-left:4px;cursor:pointer;color:#52606D}
+table.c-t{border-collapse:collapse;width:100%;font-size:11px}table.c-t td,table.c-t th{border-bottom:1px solid var(--m-line);padding:2px 5px;text-align:left}table.c-t th{background:var(--m-head)}
+table.c-t td.n{text-align:right}table.c-t tr.big td{font-weight:700}
+.c-head{font-size:10px;letter-spacing:.06em;color:#52606D;margin-top:8px}.c-desig{font-size:13px;font-weight:700;margin:2px 0 6px}
+.c-msg{font-size:11px;color:#2b5d22;min-height:14px}.c-msg.err{color:#b42318}
+.jr-tabs{display:flex;gap:4px;margin-bottom:6px}.jr-tabs .m-btn.on{background:#1B232C;color:#fff}
+.jr-form{display:grid;grid-template-columns:110px 1fr;gap:3px 6px;align-items:center}
+.jr-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.jr-kpi{border:1px solid var(--m-line);border-radius:6px;padding:5px}.jr-kpi .l{font-size:9px;color:#52606D}.jr-kpi .v{font-size:14px;font-weight:700;color:#1D983A}
+.jr-ph{color:#888;padding:30px 10px;text-align:center}
+.as-wrap{display:flex;gap:8px;flex-wrap:wrap}.as-svg{background:#fff;border:1px solid var(--m-line);border-radius:6px;flex:1;min-width:340px}
+.as-props{width:250px;flex:none}
+.as-guide{font-size:11px;padding:5px 7px;border-radius:5px;margin:6px 0}.as-guide.ok{background:#EAF3DE}.as-guide.low{background:#FCEBEB}
+.as-node{cursor:pointer}.as-node.sel rect{stroke:#1B232C;stroke-width:2.5}.as-node.gold rect{stroke:#D4A017;stroke-width:3}
+</style>
+<script src="tt_calculators_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* ---------------- Yarn count: same rules as ui/yarn_count.py */
+const YD=0.9144,LB=453.59237,GR=0.06479891,eng=y=>LB*1000/(y*YD);
+const UNITS=[['dtex','dtex','direct',10,"g per 10'000 m"],['den','den (denier)','direct',9,"g per 9'000 m"],['tex','tex','direct',1,"g per 1'000 m"],['ktex','ktex','direct',.001,'g per m (slivers, tows)'],
+  ['mtex','mtex','direct',1000,"mg per 1'000 m"],['Nm','Nm (metric count)','indirect',1000,'m per g'],['Ne','Ne / NeB (cotton count)','indirect',eng(840),'hanks of 840 yd per lb'],
+  ['NeK','NeK / NeW (worsted count)','indirect',eng(560),'hanks of 560 yd per lb'],['NeL','NeL (linen lea)','indirect',eng(300),'leas of 300 yd per lb'],['Run','Run (US woollen)','indirect',eng(1600),"hanks of 1'600 yd per lb"],
+  ['gryd','grain/yd','direct',YD/GR/1000,'grains per yard (slivers)']];
+const U=Object.fromEntries(UNITS.map(u=>[u[0],u]));
+const toTex=(v,u)=>U[u][2]==='direct'?v/U[u][3]:U[u][3]/v,fromTex=(t,u)=>U[u][2]==='direct'?t*U[u][3]:U[u][3]/t;
+const DENS=[['PES (polyester)',1.38],['PA 6',1.14],['PA 6.6',1.14],['PP (polypropylene)',.91],['PAN (acrylic)',1.17],['CV (viscose)',1.52],['CO (cotton)',1.54],['Aramid',1.44],['Glass',2.54]];
+function fmt(v){if(v==null||!isFinite(v))return '–';const a=Math.abs(v),d=a>=1000?0:a>=100?1:a>=1?2:3;let s=v.toFixed(d);if(s.includes('.'))s=s.replace(/0+$/,'').replace(/\.$/,'');
+  const [i,f]=s.split('.');return i.replace(/\B(?=(\d{3})+(?!\d))/g,"'")+(f?'.'+f:'')}
+const WORDS={dtex:'dtex',dt:'dtex',den:'den',d:'den',td:'den',tex:'tex',nm:'Nm',ne:'Ne'};
+function parseNota(t,def){const s=t.trim().replace(/,/g,'.');const m=s.match(/^(?:(\d+)\s*[x×]\s*)?(?:(dtex|dt|den|td|tex|nm|ne)\s*)?(\d+(?:\.\d+)?)\s*(dtex|dt|den|td|tex|nm|ne|d)?(?:\s*\/\s*f?\s*(\d+)\s*f?|\s*f\s*(\d+))?\s*(?:[x×]\s*(\d+))?$/i);
+  if(!m)return null;const unit=WORDS[(m[4]||m[2]||'').toLowerCase()]||def;const count=+m[3];if(!(count>0))return null;const fil=m[5]||m[6]?+(m[5]||m[6]):null;const plies=+(m[1]||m[7]||1);return {count,unit,fil,plies}}
+function ycPage(a,o={}){const E=a.el,ui=a.T.ui,w=E('div','c-grid2');const S={v:'167',u:'dtex',fil:o.fil||'',ply:o.ply||'1',rho:1.38};
+  const c1=E('div','c-card');c1.append(E('h5',null,a.app('yc.convert')));const r=E('div','c-row'),vi=E('input'),us=E('select');vi.value=S.v;vi.placeholder=a.app('yc.valuePh');vi.style.width='80px';
+  UNITS.forEach(u=>us.append(Object.assign(E('option',null,u[1]+' – '+u[4]),{value:u[0]})));us.style.maxWidth='200px';[vi,us].forEach(x=>{x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('keydown',e=>e.stopPropagation())});r.append(vi,us);
+  const err=E('div','c-msg err'),tiles=E('div','yc-tiles'),list=E('div');c1.append(r,err,tiles,list);
+  const c2=E('div','c-card');c2.append(E('h5',null,a.app('yc.filTitle')),E('div','m-hint',a.app('yc.filHint')));const f=E('div','c-row'),fi=E('input'),pi=E('input'),ms=E('select');fi.placeholder='48';pi.placeholder='1';fi.style.width=pi.style.width='46px';
+  DENS.forEach(([n,d])=>ms.append(Object.assign(E('option',null,n+' – '+d+' g/cm³'),{value:d})));ms.style.maxWidth='170px';[fi,pi,ms].forEach(x=>{x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('keydown',e=>e.stopPropagation())});
+  const lf=E('label'),lp=E('label'),lm=E('label');lf.append(a.app('yc.fil')+' ',fi);lp.append(a.app('yc.ply')+' ',pi);lm.append(a.app('yc.material')+' ',ms);f.append(lf,lp,lm);
+  const ft=E('table','c-t'),dh=E('div','c-head',a.app('yc.designation')),dz=E('div','c-desig'),nh=E('div','c-head',a.app('yc.readNotation')),nr=E('div','c-row'),ni=E('input'),nd=E('select'),nm=E('div','c-msg');
+  ni.placeholder=a.app('yc.notaPh');ni.style.width='230px';['dtex','den','tex','Nm','Ne'].forEach(u=>nd.append(Object.assign(E('option',null,a.app('yc.bare',{unit:u})),{value:u})));[ni,nd].forEach(x=>x.addEventListener('click',e=>e.stopPropagation()));nr.append(ni,nd);
+  c2.append(f,ft,dh,dz,nh,nr,nm,E('div','m-hint',a.app('yc.notaHint')));w.append(c1,c2);
+  const copy=t=>{const c=E('span','c-copy',a.app('yc.copy'));c.addEventListener('click',e=>{e.stopPropagation();c.textContent=a.app('yc.copied');a.now(a.fmt(ui.nowCopied,{v:t}))});return c};
+  function draw(){vi.value=S.v;us.value=S.u;fi.value=S.fil;pi.value=S.ply;ms.value=S.rho;const v=+String(S.v).replace(/'/g,'');tiles.innerHTML='';list.innerHTML='';err.textContent='';
+    let tex=null;if(!(v>0))err.textContent=a.app('yc.positive');else tex=toTex(v,S.u);
+    const pick=u=>{if(!tex||u===S.u)return;S.v=fmt(fromTex(tex,u)).replace(/'/g,'');S.u=u;draw();a.now(a.fmt(ui.nowPicked,{u:U[u][1]}))};
+    ['dtex','den'].forEach(u=>{const t=E('div','yc-tile'+(S.u===u?' on':''));t.title=a.app('yc.pickTip');const val=tex?fmt(fromTex(tex,u)):'–';t.append(E('div','u',U[u][1]),E('div','v',val),copy(val));t.addEventListener('click',e=>{e.stopPropagation();pick(u)});tiles.append(t)});
+    UNITS.filter(u=>!['dtex','den'].includes(u[0])).forEach(u=>{const d=E('div','yc-u'+(S.u===u[0]?' on':''));d.title=a.app('yc.pickTip');const val=tex?fmt(fromTex(tex,u[0])):'–';const l=E('span');l.append(u[1]+' ',E('small',null,u[4]));const b=E('span');b.append(E('b',null,val),copy(val));d.append(l,b);d.addEventListener('click',e=>{e.stopPropagation();pick(u[0])});list.append(d)});
+    const fil=parseInt(S.fil)||null,ply=Math.max(1,parseInt(S.ply)||1);ft.innerHTML='';const dt=tex?tex*10:null,dpf=dt&&fil?dt/fil:null,tot=tex?tex*ply:null;
+    [['yc.dpfDtex',dpf],['yc.dpfDen',dpf?dpf*.9:null],['yc.diameter',dpf?10*Math.sqrt(4*dpf/(Math.PI*S.rho)):null],['yc.totalDtex',tot?tot*10:null,1],['yc.totalDen',tot?tot*9:null,1],['yc.totalNm',tot?fromTex(tot,'Nm'):null],['yc.totalNe',tot?fromTex(tot,'Ne'):null],['yc.totalFil',fil?fil*ply:null]]
+      .forEach(([k,v,big])=>{const tr=E('tr',big?'big':'');tr.append(E('td',null,a.app(k)),E('td','n',fmt(v)));ft.append(tr)});
+    const pre=ply>1?ply+' × ':'';dz.textContent=dt?(pre+'dtex '+fmt(dt)+(fil?' f'+fil:'')+' · '+pre+fmt(dt*.9)+' den'+(fil?' / '+fil+' f':'')):'–'}
+  vi.addEventListener('input',()=>{S.v=vi.value;draw();vi.focus();vi.setSelectionRange(vi.value.length,vi.value.length)});us.addEventListener('change',()=>{S.u=us.value;draw()});
+  fi.addEventListener('input',()=>{S.fil=fi.value;draw();fi.focus()});pi.addEventListener('input',()=>{S.ply=pi.value;draw();pi.focus()});ms.addEventListener('change',()=>{S.rho=+ms.value;draw();a.now(ui.nowDensity)});
+  ni.addEventListener('input',()=>{const p=ni.value.trim()?parseNota(ni.value,nd.value):null;nm.className='c-msg'+(ni.value.trim()&&!p?' err':'');
+    nm.textContent=!ni.value.trim()?'':!p?a.app('yc.notaBad'):a.app('yc.readAs',{what:[p.count+' '+U[p.unit][1],p.fil?a.app('yc.nFil',{n:p.fil}):null,p.plies>1?a.app('yc.nPly',{n:p.plies}):null].filter(Boolean).join(', ')})});
+  ni.addEventListener('keydown',e=>{e.stopPropagation();if(e.key!=='Enter')return;const p=parseNota(ni.value,nd.value);if(!p){nm.className='c-msg err';nm.textContent=a.app('yc.notaBad');return}
+    S.v=String(p.count);S.u=p.unit;S.fil=p.fil?String(p.fil):'';S.ply=String(p.plies);draw();nm.className='c-msg';nm.textContent=a.app('yc.taken');a.now(ui.nowTaken)});
+  const page=E('div','m-win');page.style.padding='8px';page.append(E('h4',null,a.app('yc.title')),w);a.mock.append(page);draw();return {vi,us,tiles,list,fi,pi,ms,ft,dz,ni,nd,c1,c2}}
+function sYc1(a){const P=ycPage(a);a.spot(P.vi,'value',1);a.spot(P.us,'unit',2);a.spot(P.tiles,'tiles',3);a.spot(P.list,'list',4);a.now(a.T.ui.nowYcStart);}
+function sYc2(a){const P=ycPage(a,{fil:'48'});a.spot(P.fi,'fil',1);a.spot(P.ms,'material',2);a.spot(P.dz,'desig',3);a.spot(P.ni,'nota',4);a.spot(P.nd,'bare',5);a.now(a.T.ui.nowNotaStart);}
+
+/* ---------------- Jet ROI: same approximation as ui/jet_roi.py for jets without a measured value */
+const CD=0.562/(1.1*1.1);const flow=(d,h,p)=>CD*d*d*h*(Math.max(p,0)+1);
+const DEMO_JETS=[{n:'Demo jet A1',d:1.0,h:1},{n:'Demo jet A2',d:1.1,h:1},{n:'Demo jet B1',d:1.3,h:1}];
+function roiPage(a,mode){const E=a.el,ui=a.T.ui,w=E('div','m-win');w.style.padding='8px';w.append(E('h4',null,a.app('jr.title')));
+  const tabs=E('div','jr-tabs'),t1=E('span','m-btn'+(mode==='single'?' on':''),a.app('jr.single')),t2=E('span','m-btn'+(mode==='multi'?' on':''),a.app('jr.multi'));tabs.append(t1,t2);w.append(tabs);
+  t1.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowTabSingle)});t2.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowTabMulti)});
+  const inp=(v,wd)=>{const i=E('input');i.value=v;i.style.width=(wd||70)+'px';i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('keydown',e=>e.stopPropagation());return i};
+  const sel=(opts,v)=>{const s=E('select');opts.forEach(o=>s.append(Object.assign(E('option',null,o),{value:o})));s.value=v;s.addEventListener('click',e=>e.stopPropagation());return s};
+  const R={};
+  if(mode==='single'){const g=E('div','c-grid2'),left=E('div'),right=E('div','c-card');g.append(left,right);w.append(g);
+    const card=(t,rows)=>{const c=E('div','c-card');c.style.marginBottom='6px';c.append(E('h5',null,t));const f=E('div','jr-form');rows.forEach(([l,el])=>f.append(E('span',null,l),el));c.append(f);left.append(c);return c};
+    R.proc=sel(['DTY','ATY','Spinning'],'DTY');R.pos=inp('240');R.hours=inp('8000');R.cur=sel(['CHF','EUR','USD','CNY','GBP'],'CHF');R.cost=inp('0.04');R.price=inp('100');
+    R.gen=card(a.app('jr.general'),[[a.app('jr.process'),R.proc],[a.app('jr.positions'),R.pos],[a.app('jr.hours'),R.hours],[a.app('jr.currency'),R.cur],[a.app('jr.cost'),R.cost],[a.app('jr.price'),R.price]]);
+    R.cType=inp('Demo competitor',110);R.cBore=inp('1.2');R.cHoles=inp('1');R.cP=inp('8.0');R.comp=card(a.app('jr.competitor'),[[a.app('jr.jetType'),R.cType],[a.app('jr.bore')+' (mm)',R.cBore],[a.app('jr.holes'),R.cHoles],[a.app('jr.pressure')+' (bar)',R.cP]]);
+    const modeS=E('div','c-row'),mdb=E('span','m-btn on',a.app('jr.fromDb')),mman=E('span','m-btn',a.app('jr.manual'));modeS.append(mdb,mman);R.hJet=sel(DEMO_JETS.map(j=>j.n),'Demo jet A2');R.hP=inp('8.0');const auto=E('span','m-hint');
+    R.heb=card(a.app('jr.heberlein'),[['',modeS],[a.app('jr.jet'),R.hJet],[a.app('jr.bore'),auto],[a.app('jr.pressure')+' (bar)',R.hP]]);R.mode=modeS;
+    const upd=()=>{const j=DEMO_JETS.find(x=>x.n===R.hJet.value);auto.textContent=j.d.toFixed(1)+' mm · '+j.h+' · '+a.app('jr.auto')};R.hJet.addEventListener('change',upd);upd();
+    [mdb,mman].forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowManual)}));
+    R.cur.addEventListener('change',()=>{const c={CHF:['0.04','100'],EUR:['0.04','95'],USD:['0.04','105'],CNY:['0.30','720'],GBP:['0.03','82']}[R.cur.value];R.cost.value=c[0];R.price.value=c[1];a.now(ui.nowCurrency)});
+    const br=E('div','c-row'),calc=E('span','m-btn green',a.app('jr.calculate')),rst=E('span','m-btn',a.app('jr.reset')),pdf=E('span','m-btn',a.app('jr.pdf'));br.append(calc,rst,pdf);left.append(br);R.calc=calc;R.pdf=pdf;
+    right.append(E('h5',null,a.app('jr.result')));const res=E('div');res.append(E('div','jr-ph',a.app('jr.placeholder')));right.append(res);R.res=right;
+    pdf.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowPdf)});rst.addEventListener('click',e=>{e.stopPropagation();res.innerHTML='';res.append(E('div','jr-ph',a.app('jr.placeholder')))});
+    calc.addEventListener('click',e=>{e.stopPropagation();const n=+R.pos.value,h=+R.hours.value,c=+R.cost.value,pr=+R.price.value,cb=+R.cBore.value,ch=+R.cHoles.value,cp=+R.cP.value,hp=+R.hP.value;
+      if(!(n>0&&Number.isInteger(n))){a.now(a.app('jr.err.positions'));return}if(!(h>=1&&h<=9000)){a.now(a.app('jr.err.hours'));return}if(!(cb>0&&cb<=10)){a.now(a.app('jr.err.comp_diam'));return}
+      const j=DEMO_JETS.find(x=>x.n===R.hJet.value),cq=flow(cb,ch,cp),hq=flow(j.d,j.h,hp),sym=R.cur.value,sy=(cq-hq)*h*c*n,sd=(cq-hq)*24*c*n,tot=pr*n,am=sy>0?tot/sy:Infinity,pct=(cq-hq)/cq*100;
+      const be=(ch*CD*cb*cb*(cp+1))/(j.h*CD*j.d*j.d)-1;res.innerHTML='';const k=E('div','jr-kpis');
+      [['jr.kSaveDay',fmt(sd)+' '+sym],['jr.kSaveYr',fmt(sy)+' '+sym],['jr.kJetCost',fmt(tot)+' '+sym],['jr.kAmort',isFinite(am)?am.toFixed(2)+' '+a.app('jr.years'):'–'],['jr.kAir',pct.toFixed(1)+' %'],['jr.dBreak',be.toFixed(2)+' bar']]
+        .forEach(([l,v])=>{const d=E('div','jr-kpi');d.append(E('div','l',a.app(l)),E('div','v',v));k.append(d)});res.append(k);
+      /* cumulative cost chart, 5 years */
+      const W=300,H=120,ys=[0,1,2,3,4,5],cy=ys.map(y=>cq*h*c*n*y),hy=ys.map(y=>hq*h*c*n*y+tot),mx=Math.max(...cy,...hy)||1,X=y=>30+y*(W-40)/5,Y=v=>H-15-(v/mx)*(H-25);
+      const pl=arr=>arr.map((v,i)=>(i?'L':'M')+X(i)+','+Y(v)).join('');let svg=`<svg width="${W}" height="${H}" style="margin-top:6px"><text x="4" y="10" font-size="9" fill="#52606D">${a.app('jr.chartTitle',{sym})}</text>`;
+      ys.forEach(y=>svg+=`<text x="${X(y)}" y="${H-3}" font-size="8" text-anchor="middle" fill="#888">${y}</text>`);svg+=`<path d="${pl(cy)}" fill="none" stroke="#b42318" stroke-width="2"/><path d="${pl(hy)}" fill="none" stroke="#1D983A" stroke-width="2"/>`;
+      if(isFinite(am)&&am<=5)svg+=`<line x1="${X(am)}" x2="${X(am)}" y1="12" y2="${H-15}" stroke="#666" stroke-dasharray="3 3"/><text x="${X(am)+3}" y="22" font-size="8" fill="#666">${a.app('jr.breakeven',{y:am.toFixed(2)})}</text>`;
+      res.insertAdjacentHTML('beforeend',svg+'</svg>');const pr2=E('div','m-hint');pr2.textContent=a.app('jr.sOne')+' '+fmt(cq-hq)+' Nm³/h · '+a.app('jr.sYr')+' '+fmt((cq-hq)*h*n)+' Nm³ · '+a.app('jr.sBreak',{p:be.toFixed(2)+' bar'});res.append(pr2);
+      a.explain('kpis');a.now(a.fmt(ui.nowCalc,{s:fmt(sy)+' '+sym,y:isFinite(am)?am.toFixed(1):'–'}))})}
+  else{const c=E('div','c-card');const t=E('table','c-t');c.append(t);const rows=[['Yarn A','Demo jet A1','Demo jet A2'],['Yarn B','Demo jet B1','Demo jet A2']];
+    const draw=()=>{t.innerHTML='';const h=E('tr');[a.app('jr.label'),a.app('jr.positions'),a.app('jr.hours'),a.app('jr.jetA'),'bar',a.app('jr.jetB'),'bar',a.app('jr.pricePh')].forEach(x=>h.append(E('th',null,x)));t.append(h);
+      rows.forEach(r=>{const tr=E('tr');[inp(r[0],60),inp('240',40),inp('8000',45),sel(DEMO_JETS.map(j=>j.n),r[1]),inp('8.0',32),sel(DEMO_JETS.map(j=>j.n),r[2]),inp('7.0',32),inp('100',40)].forEach(x=>{const td=E('td');td.append(x);tr.append(td)});t.append(tr)})};draw();
+    const br=E('div','c-row'),add=E('span','m-btn',a.app('jr.addRow')),rm=E('span','m-btn',a.app('jr.removeRow')),calc=E('span','m-btn green',a.app('jr.calculate'));br.append(add,rm,calc);c.append(br);
+    add.addEventListener('click',e=>{e.stopPropagation();rows.push(['Yarn '+String.fromCharCode(65+rows.length),'Demo jet A1','Demo jet A2']);draw()});rm.addEventListener('click',e=>{e.stopPropagation();if(rows.length>1){rows.pop();draw()}});
+    const out=E('div');c.append(out);R.add=add;R.calc=calc;R.table=t;
+    calc.addEventListener('click',e=>{e.stopPropagation();out.innerHTML='';const tt=E('table','c-t');const hh=E('tr');[a.app('jr.label'),a.app('jr.jetA'),a.app('jr.jetB'),a.app('jr.kAir'),a.app('jr.kSaveYr'),a.app('jr.kInvest'),a.app('jr.kAmort')].forEach(x=>hh.append(E('th',null,x)));tt.append(hh);
+      let ts=0,ti=0;[...t.rows].slice(1).forEach(tr=>{const v=[...tr.querySelectorAll('input,select')].map(x=>x.value);const ja=DEMO_JETS.find(j=>j.n===v[3]),jb=DEMO_JETS.find(j=>j.n===v[5]);
+        const qa=flow(ja.d,ja.h,+v[4]),qb=flow(jb.d,jb.h,+v[6]),s=(qa-qb)*(+v[2])*0.04*(+v[1]),inv=(+v[7])*(+v[1]);ts+=s;ti+=inv;const r=E('tr');
+        [v[0],v[3],v[5],((qa-qb)/qa*100).toFixed(1)+' %',fmt(s)+' CHF',fmt(inv)+' CHF',s>0?(inv/s).toFixed(2)+' '+a.app('jr.yr'):'–'].forEach(x=>r.append(E('td',null,x)));tt.append(r)});
+      const tr=E('tr','big');[a.app('jr.total'),'','','',fmt(ts)+' CHF',fmt(ti)+' CHF',ts>0?(ti/ts).toFixed(2)+' '+a.app('jr.yr'):'–'].forEach(x=>tr.append(E('td',null,x)));tt.append(tr);
+      out.append(E('h5',null,a.app('jr.compResult')),tt);a.explain('multires');a.now(ui.nowMulti)});
+    w.append(c)}
+  a.mock.append(w);R.tabs=tabs;return R}
+function sRoi(a){const R=roiPage(a,'single');a.spot(R.gen,'general',1);a.spot(R.comp,'competitor',2);a.spot(R.heb,'heberlein',3);a.spot(R.calc,'calc',4);a.spot(R.pdf,'pdf',5);a.now(a.T.ui.nowRoiStart);}
+function sRoiMulti(a){const R=roiPage(a,'multi');a.spot(R.tabs,'tabs',1);a.spot(R.table,'rows',2);a.spot(R.add,'add',3);a.spot(R.calc,'calc',4);a.now(a.T.ui.nowMultiStart);}
+
+/* ---------------- Air Supply: invented example network, fixed demo numbers */
+const NODES=[{id:'S',k:'source',x:20,y:95,l:'Source'},{id:'P1',k:'segment',x:120,y:95,l:'Pipe 1'},{id:'Y',k:'split',x:220,y:95,l:'Y-Split'},{id:'P2',k:'segment',x:310,y:45,l:'Pipe 2'},{id:'P3',k:'segment',x:310,y:145,l:'Pipe 3'},
+  {id:'J1',k:'jet',x:410,y:45,l:'Jet ×24'},{id:'J2',k:'jet',x:410,y:145,l:'Jet ×24'}];
+const EDGES=[['S','P1'],['P1','Y'],['Y','P2'],['Y','P3'],['P2','J1'],['P3','J2']];
+const COL={source:'#3B6FB6',segment:'#8A9AA8',split:'#9B6BB3',reducer:'#C9873A',jet:'#1D983A'};
+function asPage(a,o={}){const E=a.el,ui=a.T.ui,w=E('div','m-win');w.style.padding='8px';w.style.position='relative';w.append(E('h4',null,a.app('as.title')));
+  const S={sel:null,comp:o.comp||7.0,edges:EDGES.slice(),connect:null,gold:new Set()};
+  const tb=E('div','c-row'),adds={};['source','segment','split','reducer','jet'].forEach(k=>{adds[k]=E('span','m-btn','+ '+a.app('as.kind.'+k));adds[k].addEventListener('click',e=>{e.stopPropagation();a.now(a.fmt(ui.nowAdd,{k:a.app('as.kind.'+k)}))});tb.append(adds[k])});
+  const con=E('span','m-btn','🔗 '+a.app('as.connect')),und=E('span','m-btn',a.app('as.undo')),ex=E('span','m-btn',a.app('as.example')),opt=E('span','m-btn green',a.app('as.optimize')),sl=E('span','m-btn',a.app('as.saveLoad'));con.title=a.app('as.connectTip');
+  tb.append(con,und,ex,opt,sl);w.append(tb);const guide=E('div','as-guide');w.append(guide);const wrap=E('div','as-wrap'),svgBox=E('div','as-svg'),props=E('div','c-card as-props');wrap.append(svgBox,props);w.append(wrap);
+  ex.addEventListener('click',e=>{e.stopPropagation();a.now(a.app('as.exampleTip'))});und.addEventListener('click',e=>{e.stopPropagation();if(S.edges.length>EDGES.length){S.edges.pop();draw()}});
+  sl.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowSaveLoad)});
+  con.addEventListener('click',e=>{e.stopPropagation();S.connect='from';con.textContent='🔗 '+a.app('as.connectFrom');a.now(a.app('as.connectFromHint'))});
+  const REQ=6.0,LOSS=0.6;  // demo: jets want 6.0 bar, worst path loses 0.6 bar
+  function draw(){const ok=S.comp>=REQ+LOSS;guide.className='as-guide '+(ok?'ok':'low');
+    guide.textContent=ok?a.app('as.guideOk',{set:S.comp.toFixed(1),margin:(S.comp-REQ-LOSS).toFixed(2),req:(REQ+LOSS).toFixed(2),dp:LOSS.toFixed(2),flow:'61',tank:'510'})
+      :a.app('as.guideLow',{set:S.comp.toFixed(1),req:(REQ+LOSS).toFixed(2),deficit:(REQ+LOSS-S.comp).toFixed(2),dp:LOSS.toFixed(2)});
+    let s=`<svg viewBox="0 0 500 200" width="100%" style="display:block">`;const pos=Object.fromEntries(NODES.map(n=>[n.id,n]));
+    S.edges.forEach(([p,q])=>{const A=pos[p],B=pos[q];s+=`<line x1="${A.x+70}" y1="${A.y+14}" x2="${B.x}" y2="${B.y+14}" stroke="#666" stroke-width="2" marker-end="url(#ar)"/>`});
+    s+=`<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#666"/></marker></defs>`;
+    NODES.forEach(n=>{const low=n.k==='jet'&&!ok;s+=`<g class="as-node${S.sel===n.id?' sel':''}${S.gold.has(n.id)?' gold':''}" data-id="${n.id}"><rect x="${n.x}" y="${n.y}" width="70" height="28" rx="5" fill="#fff" stroke="${COL[n.k]}" stroke-width="2"/>`+
+      `<rect x="${n.x}" y="${n.y}" width="6" height="28" rx="2" fill="${low?'#b42318':COL[n.k]}"/><text x="${n.x+38}" y="${n.y+18}" font-size="10" text-anchor="middle" fill="#1B232C">${n.l}</text></g>`});
+    svgBox.innerHTML=s+'</svg>';svgBox.querySelectorAll('.as-node').forEach(g=>g.addEventListener('click',e=>{e.stopPropagation();const id=g.dataset.id;
+      if(S.connect==='from'){S.connect=id;con.textContent='🔗 '+a.app('as.connectTo');a.now(a.app('as.connectToHint'));return}
+      if(S.connect){if(S.connect!==id)S.edges.push([S.connect,id]);S.connect=null;con.textContent='🔗 '+a.app('as.connect');draw();a.now(ui.nowConnected);return}
+      S.sel=id;draw()}));drawProps(ok)}
+  function row(t,l,v){const tr=E('tr');tr.append(E('td',null,l),E('td','n',v));t.append(tr)}
+  function drawProps(ok){props.innerHTML='';const n=NODES.find(x=>x.id===S.sel);if(!n){props.append(E('div','m-hint',a.app('as.selectHint')));return}props.append(E('h5',null,a.app('as.kind.'+n.k)+' · '+n.l));const t=E('table','c-t');
+    if(n.k==='source'){props.append(E('div','m-hint',a.app('as.sourceInfo')));const r=E('div','c-row'),i=E('input');i.type='number';i.step=.1;i.value=S.comp;i.style.width='60px';i.addEventListener('click',e=>e.stopPropagation());
+      i.addEventListener('change',()=>{S.comp=+i.value||0;draw();a.now(S.comp>=REQ+LOSS?ui.nowEnough:ui.nowTooLow)});r.append(a.app('as.compPressure')+' (bar)',i);props.append(r);S.compIn=r;
+      row(t,a.app('as.demand'),'51 m³/h');row(t,a.app('as.minComp'),'61 m³/h');row(t,a.app('as.reqP'),(REQ+LOSS).toFixed(2)+' bar');row(t,a.app('as.nJets'),'48');row(t,a.app('as.receiver'),'510 l')}
+    else if(n.k==='segment'){row(t,a.app('as.length'),n.id==='P1'?'25 m':'12 m');row(t,a.app('as.innerD'),n.id==='P1'?'20 mm':'0 = auto ★');row(t,a.app('as.recD'),n.id==='P1'?'25 mm':'16 mm');row(t,a.app('as.velocity'),n.id==='P1'?'12.4 m/s':'9.1 m/s');
+      row(t,a.app('as.segDp'),n.id==='P1'?'0.42 bar':'0.18 bar');row(t,a.app('as.cumDp'),n.id==='P1'?'0.42 bar':'0.60 bar')}
+    else if(n.k==='split')props.append(E('div','m-hint',a.app('as.splitInfo')));
+    else if(n.k==='jet'){row(t,a.app('as.count'),'24');row(t,a.app('as.jetName'),'Demo jet A2');row(t,a.app('as.jetPressure'),REQ.toFixed(1)+' bar');row(t,a.app('as.flowTotal'),'25.5 m³/h');
+      row(t,a.app('as.inletSet'),(S.comp-LOSS).toFixed(2)+' bar '+(ok?'✓':'⚠'))}props.append(t);a.explain('node')}
+  opt.addEventListener('click',e=>{e.stopPropagation();S.gold=new Set(['P1']);draw();const d=E('div','m-dialog'),bx=E('div','m-dbox');bx.style.maxWidth='520px';bx.append(E('h4',null,a.app('as.optTitle')));
+    const k=E('table','c-t');[[a.app('as.costNow'),"6'480 CHF"],[a.app('as.costOpt'),"5'930 CHF"],[a.app('as.savings'),'550 CHF']].forEach(([l,v])=>row(k,l,v));bx.append(k,E('h5',null,a.app('as.whatChange')));
+    const t=E('table','c-t'),h=E('tr');[a.app('as.node'),a.app('as.param'),a.app('as.current'),a.app('as.optimized'),a.app('as.reason')].forEach(x=>h.append(E('th',null,x)));t.append(h);
+    const tr=E('tr');['Pipe 1',a.app('as.innerD'),'20 mm','25 mm',ui.optReason].forEach(x=>tr.append(E('td',null,x)));t.append(tr);bx.append(t);const r=E('div','m-row'),c=E('span','m-btn green','OK');r.append(c);bx.append(r);d.append(bx);w.append(d);
+    c.onclick=x=>{x.stopPropagation();d.remove()};a.explain('optres');a.now(ui.nowOpt)});
+  a.mock.append(w);if(o.sel)S.sel=o.sel;draw();return {tb,adds,con,opt,sl,guide,svgBox,props,S}}
+function sAir(a){const P=asPage(a,{sel:'S',comp:6.5});a.spot(P.adds.source.parentNode.firstChild,'add',1);a.spot(P.guide,'guide',2);a.spot(P.svgBox,'drawing',3);a.spot(P.con,'connect',4);a.now(a.T.ui.nowAirStart);}
+function sAirOpt(a){const P=asPage(a,{comp:7.0});a.spot(P.opt,'optimize',1);a.spot(P.sl,'saveload',2);a.spot(P.props,'props',3);
+  a.appButton('▶ '+a.app('nav./tools/yarn-count'),'/tools/yarn-count');a.appButton('▶ '+a.app('nav./tools/jet-roi'),'/tools/jet-roi');a.appButton('▶ '+a.app('nav./tools/air-supply'),'/tools/air-supply');a.now(a.T.ui.nowOptStart);}
+TUT.start({scenes:[sYc1,sYc2,sRoi,sRoiMulti,sAir,sAirOpt]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
