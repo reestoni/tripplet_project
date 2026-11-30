@@ -55,6 +55,7 @@ START_CATEGORY = "start"
 CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinning before texturing)
     "tt_basics": {"en": "Basics", "de": "Grundlagen", "es": "Conceptos básicos", "zh": "基础"},
     "tt_experiments": {"en": "Experiments", "de": "Experimente", "es": "Experimentos", "zh": "试验"},
+    "tt_evaluation": {"en": "Evaluation", "de": "Auswerten", "es": "Evaluación", "zh": "分析"},
     "company": {"en": "Company", "de": "Unternehmen", "es": "Empresa", "zh": "公司"},
     "spinning": {"en": "Spinning", "de": "Spinnerei", "es": "Hilatura", "zh": "纺丝"},
     "dty": {"en": "DTY", "de": "DTY", "es": "DTY", "zh": "DTY"},
@@ -79,6 +80,7 @@ CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinnin
 CATEGORY_AREA: Dict[str, str] = {
     "tt_basics": "tripplet",
     "tt_experiments": "tripplet",
+    "tt_evaluation": "tripplet",
     "company": "heberlein",
     "spinning": "technology", "dty": "technology", "aty": "technology", "ac": "technology", "splicing": "technology",
     "threading": "technology", "lab": "technology",
@@ -216,6 +218,17 @@ MODULES: List[Module] = [
                  "es": "Tutorial: de Terminado al archivo, escribir la conclusión (práctica), dónde aparece, archivar, qué hace buena una conclusión.",
                  "zh": "教程：从已完成到归档、填写结论（练习）、结论在哪里显示、归档、怎样才算好结论。"},
         minutes=5,
+    ),
+    Module(
+        key="tt_report",
+        category="tt_evaluation",
+        web_only=True,
+        title={"en": "Report", "de": "Report", "es": "Informe", "zh": "报告"},
+        summary={"en": "Tutorial: toolbar and chart cards, axes with a second level, compare and drill down, SD/min-max/notes, jet drawing, save, open and PDF.",
+                 "de": "Tutorial: Werkzeugleiste und Diagramm-Karten, Achsen mit zweiter Ebene, vergleichen und durchklicken, SD/Min-Max/Notizen, Düsenzeichnung, speichern, öffnen und PDF.",
+                 "es": "Tutorial: barra de herramientas y tarjetas, ejes con segundo nivel, comparar y entrar en detalle, SD/mín-máx/notas, dibujo de boquilla, guardar, abrir y PDF.",
+                 "zh": "教程：工具栏和图表卡片、带第二级的坐标轴、比较和钻取、SD/最小最大/备注、喷嘴图纸、保存、打开和 PDF。"},
+        minutes=6,
     ),
     Module(
         key="heberlein_history",
