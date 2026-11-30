@@ -242,6 +242,17 @@ MODULES: List[Module] = [
         minutes=7,
     ),
     Module(
+        key="tt_jet_advisor",
+        category="tt_evaluation",
+        web_only=True,
+        title={"en": "Jet Advisor & Process Playground", "de": "Jet Advisor & Prozess-Spielwiese", "es": "Jet Advisor y simulador de proceso", "zh": "Jet Advisor 和工艺模拟"},
+        summary={"en": "Tutorial: find jets and settings for your targets, check a recommendation, try changes in the playground, read its statements, find settings.",
+                 "de": "Tutorial: Düsen und Einstellungen für deine Ziele finden, eine Empfehlung prüfen, Änderungen in der Spielwiese ausprobieren, Aussagen lesen, Einstellungen finden.",
+                 "es": "Tutorial: buscar boquillas y ajustes para tus objetivos, revisar una recomendación, probar cambios en el simulador, leer sus enunciados, buscar ajustes.",
+                 "zh": "教程：为目标查找喷嘴和设置、检查推荐、在工艺模拟中尝试改动、理解结论、查找设置。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

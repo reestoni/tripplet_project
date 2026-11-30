@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jet Advisor &amp; Process Playground</title>
+<!-- TrippleT tutorial "Jet Advisor + Prozess-Spielwiese" (area "tripplet", group Auswerten, web only): frontend/src/pages/JetAdvisor.tsx
+     (ui/jet_advisor.py) and ProcessPlayground.tsx (ui/dty_whatif.py, ui/process_playground_core.py). Statements of the playground are English
+     in TrippleT (shared module) - so here too. Engine tutorial.js + tutorial.css, texts in tt_jet_advisor_texts.js. Invented jets, yarns and
+     numbers; the models are toy versions. window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.ja-two{display:grid;grid-template-columns:1fr 60px 1fr;gap:8px;align-items:center}
+.ja-two .m-card{min-height:150px}.ja-arrow{text-align:center;font-size:26px;color:#39A650}
+.ja-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ja-box{border:1px solid var(--m-line);border-radius:6px;background:#fff;padding:6px 8px;font-size:11px}
+.ja-box h5{margin:0 0 4px;font-size:12px}
+.ja-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:3px 0}
+.ja-row input,.ja-row select{font:inherit;font-size:11px;padding:1px 4px;border:1px solid var(--m-line);border-radius:3px;width:52px}
+.ja-row select{width:auto}
+.ja-res td{text-align:left!important;font-size:11px}
+.ja-res tr{cursor:pointer}.ja-res tr.on td{background:#E3EEFA!important}
+.ja-bar{display:inline-block;height:8px;background:#39A650;border-radius:4px;vertical-align:middle;margin-right:4px}
+.ja-miss{color:#D6453D;font-weight:700}
+.pp-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px}
+.pp-sl{display:grid;grid-template-columns:90px 1fr 44px;gap:6px;align-items:center;font-size:11px;margin:4px 0}
+.pp-sl input[type=range]{width:100%}.pp-sl.off{opacity:.45}
+.pp-st td{text-align:left!important;font-size:11px}
+.pp-up{color:#1D983A;font-weight:600}.pp-down{color:#D6453D;font-weight:600}.pp-same{color:#52606D}
+.pp-combo div{padding:2px 5px;border-radius:3px;font-size:11px;cursor:pointer}.pp-combo div.on{background:#2F6FB3;color:#fff}
+.pp-tabs span{display:inline-block;border:1px solid var(--m-line);border-bottom:none;border-radius:4px 4px 0 0;padding:1px 8px;font-size:11px;cursor:pointer}.pp-tabs span.on{background:#fff;font-weight:700}
+.pp-pane{border:1px solid var(--m-line);border-radius:0 4px 4px 4px;background:#fff;padding:6px}
+svg.pp text{font:9px var(--font-body);fill:#52606D}
+</style>
+<script src="tt_jet_advisor_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* toy data: three demo jets for one demo yarn, linear response to air pressure p (bar) */
+const JETS=[{n:'Demo jet A',type:'Standard',b:{fpm:[40,12],st:[60,4],cv:[18,-1]},air:3.1,trials:14,series:3},
+            {n:'Demo jet B',type:'Standard',b:{fpm:[52,11],st:[55,6],cv:[16,-.8]},air:3.6,trials:9,series:2},
+            {n:'Demo jet C',type:'Special',b:{fpm:[30,15],st:[66,3],cv:[20,-1.4]},air:2.6,trials:5,series:1}];
+const SD={fpm:7,st:5,cv:2};const PR=[3.5,6.0];
+const pred=(j,k,p)=>j.b[k][0]+j.b[k][1]*p;
+const Phi=x=>{const t=1/(1+.2316419*Math.abs(x)),d=.3989423*Math.exp(-x*x/2),q=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-q:q};
+function chance(j,p,tg){let c=1;Object.entries(tg).forEach(([k,[mn,mx]])=>{const m=pred(j,k,p),s=SD[k];if(mn!=null)c*=1-Phi((mn-m)/s);if(mx!=null)c*=Phi((mx-m)/s)});return c}
+function best(j,tg,lim,prefer){let bp=null,bc=-1;for(let p=Math.max(PR[0],lim[0]);p<=Math.min(PR[1],lim[1])+1e-9;p+=.25){const c=chance(j,p,tg);
+  if(c>bc+.02||(Math.abs(c-bc)<=.02&&prefer==='air'&&p<bp)){bc=c;bp=p}}return bp==null?null:{p:+bp.toFixed(2),c:bc}}
+/* 1 Two tools */
+function sTwo(a){const E=a.el,ui=a.T.ui,g=E('div','ja-two');const c1=E('div','m-card'),c2=E('div','m-card');
+  c1.append(E('div','m-ct','🎯 '+a.app('ja.title')),E('div',null,ui.qAdvisor));c2.append(E('div','m-ct','🎛 '+a.app('pp.title')),E('div',null,ui.qPlayground));
+  const ar=E('div','ja-arrow','→');g.append(c1,ar,c2);a.mock.append(g);const n=E('div','m-banner',ui.dtyOnly);n.style.marginTop='12px';a.mock.append(n);
+  a.spot(c1,'advisor',1);a.spot(ar,'link',2);a.spot(c2,'playground',3);a.spot(n,'limits',4);}
+/* 2 Jet Advisor form + ranking (interactive) */
+function sAdvisor(a){const E=a.el,ui=a.T.ui,w=E('div');const f=E('div','ja-form');
+  const box=(t,spot,n)=>{const b=E('div','ja-box');b.append(E('h5',null,t));f.append(b);a.spot(b,spot,n);return b};
+  const inp=(v,wd)=>{const i=E('input');i.value=v??'';if(wd)i.style.width=wd;i.addEventListener('click',e=>e.stopPropagation());return i};
+  const b1=box('1 '+a.app('ja.yarn'),'yarn',1);const ys=E('select');[a.app('ja.yarnDb')+': PES 167f48 Demo',a.app('ja.yarnOwn')].forEach(x=>ys.append(E('option',null,x)));ys.addEventListener('click',e=>e.stopPropagation());
+  const r1=E('div','ja-row');r1.append(ys);b1.append(r1);const r1b=E('div','ja-row');r1b.append(a.app('ja.reach')+':',Object.assign(E('select'),{innerHTML:'<option>±30 %</option><option>±50 %</option>'}));b1.append(r1b);
+  const b2=box('2 '+a.app('ja.targets'),'targets',2);const T={};[['fpm','Points/m',90,null],['st','Stability 1.0',75,null],['cv','CV',null,15]].forEach(([k,l,mn,mx])=>{const r=E('div','ja-row');const i1=inp(mn),i2=inp(mx);T[k]=[i1,i2];r.append(E('span',null,l),a.app('ja.min'),i1,a.app('ja.max'),i2);b2.append(r)});
+  const b3=box('3 '+a.app('ja.jets'),'jets',3);const types={};['Standard','Special'].forEach(t=>{const l=E('label'),c=E('input');c.type='checkbox';c.addEventListener('click',e=>e.stopPropagation());types[t]=c;l.append(c,' '+t+'  ');b3.append(l)});b3.append(E('div','m-hint',a.T.ui.noneTicked));
+  const b4=box('4 '+a.app('ja.settings'),'settings',4);const pf=inp('',''),pt=inp('','');const r4=E('div','ja-row');r4.append('Air pressure (bar)',a.app('ja.from'),pf,a.app('ja.to'),pt);b4.append(r4);
+  const pr=E('select');[['robust',a.app('ja.preferRobust')],['air',a.app('ja.preferAir')]].forEach(([v,l])=>pr.append(Object.assign(E('option',null,l),{value:v})));pr.addEventListener('click',e=>e.stopPropagation());const r5=E('div','ja-row');r5.append(a.app('ja.prefer')+':',pr);b4.append(r5);
+  const go=E('span','m-btn green',a.app('ja.search'));go.style.margin='8px 0';const res=E('div');w.append(f,go,res);a.mock.append(w);a.spot(go,'find',5);
+  go.addEventListener('click',e=>{e.stopPropagation();const tg={};Object.entries(T).forEach(([k,[i1,i2]])=>{const mn=i1.value===''?null:+i1.value,mx=i2.value===''?null:+i2.value;if(mn!=null||mx!=null)tg[k]=[mn,mx]});
+    if(!Object.keys(tg).length){a.now(ui.nowNeedTarget);return}const lim=[pf.value===''?0:+pf.value,pt.value===''?99:+pt.value];const ty=Object.entries(types).filter(([,c])=>c.checked).map(([t])=>t);
+    const rows=JETS.filter(j=>!ty.length||ty.includes(j.type)).map(j=>({j,r:best(j,tg,lim,pr.value)})).filter(x=>x.r).sort((x,y)=>y.r.c-x.r.c);
+    res.innerHTML='';if(!rows.length){res.append(E('div','m-banner',ui.noneFound));a.now(ui.nowNone);return}
+    const t=E('table','m-t ja-res');t.innerHTML=`<thead><tr><th>${a.app('ja.col.jet')}</th><th>${a.app('ja.col.hit')}</th><th>Air pressure</th><th>Points/m</th><th>Stability</th><th>CV</th><th>${a.app('ja.col.air')}</th><th>${a.app('ja.col.basis')}</th></tr></thead>`;const tb=E('tbody');
+    rows.forEach(({j,r})=>{const tr=E('tr');const ch=E('td');const bar=E('span','ja-bar');bar.style.width=Math.round(60*r.c)+'px';ch.append(bar,Math.round(100*r.c)+' %');
+      const cell=k=>{const v=pred(j,k,r.p),td=E('td',null,`${v.toFixed(0)} ± ${SD[k]}`);const tgk=tg[k];if(tgk&&((tgk[0]!=null&&v<tgk[0])||(tgk[1]!=null&&v>tgk[1])))td.classList.add('ja-miss'),td.textContent+=' ✗';return td};
+      tr.append(E('td',null,j.n),ch,E('td',null,r.p.toFixed(2)+' bar'),cell('fpm'),cell('st'),cell('cv'),E('td',null,(j.air*r.p/4.5).toFixed(1)+' Nm³/h'),E('td',null,a.fmt(ui.basis,{t:j.trials,s:j.series})));tb.append(tr)});
+    t.append(tb);res.append(t);a.spot(t,'result');a.now(ui.nowFound)});
+  a.now(ui.nowAdvisorStart);}
+/* 3 Detail of one recommendation */
+function sDetail(a){const E=a.el,ui=a.T.ui,j=JETS[1],tg={fpm:[90,null],st:[75,null]},r=best(j,tg,[0,99],'robust');
+  const t=E('table','m-t ja-res');t.innerHTML=`<thead><tr><th>${a.app('ja.col.jet')}</th><th>${a.app('ja.col.hit')}</th><th>Air pressure</th><th>Points/m</th></tr></thead>`;const tb=E('tbody'),tr=E('tr','on');
+  tr.append(E('td',null,j.n),E('td',null,Math.round(100*r.c)+' %'),E('td',null,`${r.p.toFixed(2)} bar (${(r.p-.25).toFixed(2)}–${(r.p+.5).toFixed(2)})`),E('td',null,pred(j,'fpm',r.p).toFixed(0)+' ± 7'));tb.append(tr);t.append(tb);
+  const d=E('div','m-card');d.style.marginTop='8px';d.append(E('div','m-ct',a.app('ja.detail.why')));const why=E('div',null,ui.whyText);d.append(why);
+  const src=E('div','m-hint',a.fmt(ui.sourceText,{t:j.trials,s:j.series}));d.append(src);const pg=E('span','m-btn green',a.app('ja.detail.playground'));pg.style.marginTop='6px';d.append(pg);
+  pg.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowToPlayground)});a.mock.append(t,d);
+  a.spot(tr.children[2],'window',1);a.spot(why,'why',2);a.spot(src,'source',3);a.spot(pg,'toplay',4);}
+/* 4 Playground: slider (interactive) */
+const LABS=[['Points/m','fpm'],['Stability 1.0','st'],['CV points/m','cv']];
+function statement(d,k){const s=SD[k]/3;const z=Math.abs(d)/s;if(z<.6)return['about the same','pp-same'];const dir=d>0?'more':'less';const word=z>3?'clearly':z>2?'probably':'tendency';return[`${word} ${dir}`,(k==='cv'?d<0:d>0)?'pp-up':'pp-down']}
+function playground(a,o={}){const E=a.el,ui=a.T.ui,g=E('div','pp-grid');const left=E('div','ja-box');left.append(E('h5',null,'1 '+a.app('pp.c1')));
+  const combos=E('div','pp-combo');let J=JETS[0];JETS.forEach((j,i)=>{const d=E('div',i?'':'on',`PES 167f48 Demo · ${j.n} · ${a.app('pp.varied')}: P, OF`);d.addEventListener('click',e=>{e.stopPropagation();J=j;[...combos.children].forEach(x=>x.classList.toggle('on',x===d));draw()});combos.append(d)});left.append(combos);
+  const right=E('div');const sb=E('div','ja-box');sb.append(E('h5',null,'2 '+a.app('pp.c2')+' · 3 '+a.app('pp.c3')));const take=E('span','m-btn',a.app('pp.takeTrial'));sb.append(take);
+  const sl={};[['p','Air pressure',3.5,6,4.5,.1,true],['of','Overfeed (%)',2,5,3,.1,true],['s','Speed (m/min)',700,900,800,10,false]].forEach(([k,l,mn,mx,v,st,on])=>{const r=E('div','pp-sl'+(on?'':' off')),i=E('input'),out=E('span',null,String(v));i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=v;i.disabled=!on;
+    i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('input',()=>{out.textContent=i.value;draw();a.now(ui.nowSlider)});if(!on)r.title=a.app('pp.notVaried');r.append(E('span',null,l),i,out);sb.append(r);sl[k]={i,r,start:v}});
+  const reset=E('span','m-btn',a.app('pp.reset'));reset.addEventListener('click',e=>{e.stopPropagation();Object.values(sl).forEach(x=>x.i.value=x.start);draw()});sb.append(reset);
+  const tbw=E('div','ja-box');tbw.style.marginTop='6px';tbw.append(E('h5',null,'4 '+a.app('pp.c4')));const t=E('table','m-t pp-st');t.innerHTML=`<thead><tr><th>${a.app('pp.col.label')}</th><th>${a.app('pp.col.start')}</th><th>${a.app('pp.col.change')}</th><th>${a.app('pp.col.statement')}</th><th>${a.app('pp.col.based')}</th></tr></thead>`;const tb=E('tbody');t.append(tb);tbw.append(t);
+  right.append(sb,tbw);g.append(left,right);
+  function draw(){tb.innerHTML='';const p=+sl.p.i.value,p0=sl.p.start;LABS.forEach(([l,k])=>{const d=J.b[k][1]*(p-p0)+(+sl.of.i.value-sl.of.start)*(k==='st'?3:-1),[w,c]=statement(d,k);const tr=E('tr');tr.dataset.k=k;
+      tr.append(E('td',null,l),E('td',null,pred(J,k,p0).toFixed(0)),E('td',null,`${d>=0?'+':''}${d.toFixed(1)} (${(d-SD[k]/2).toFixed(1)} … ${(d+SD[k]/2).toFixed(1)})`),E('td',c,w),E('td',null,`${J.series}/${J.series} series`));
+      if(o.onRow)tr.addEventListener('click',e=>{e.stopPropagation();o.onRow(k,l,J)});tb.append(tr)})}
+  draw();return {g,left,combos,sb,sl,take,reset,t,tbw,right,get J(){return J}}}
+function sPlay(a){const P=playground(a);a.mock.append(P.g);a.spot(P.combos,'combo',1);a.spot(P.take,'take',2);a.spot(P.sl.p.r,'slider',3);a.spot(P.sl.s.r,'locked',4);a.spot(P.tbw,'what',5);a.now(a.T.ui.nowPlayStart);}
+/* 5 Statements + chart */
+function sChart(a){const E=a.el,ui=a.T.ui;const ch=E('div','ja-box');ch.style.marginTop='6px';
+  const P=playground(a,{onRow:(k,l,J)=>{ch.innerHTML='';ch.append(E('h5',null,a.app('pp.tabChart')+' · '+l+' '+a.app('pp.against')+' Air pressure'));
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 320 120');svg.setAttribute('class','pp');svg.style.width='100%';
+    const el=(t,at)=>{const e=document.createElementNS(ns,t);Object.entries(at).forEach(([x,v])=>e.setAttribute(x,v));svg.append(e);return e};
+    const X=p=>20+290*(p-3.5)/2.5,vals=[3.5,6].map(p=>pred(J,k,p)),lo=Math.min(...vals)-12,hi=Math.max(...vals)+12,Y=v=>110-100*(v-lo)/(hi-lo);
+    el('polygon',{points:`${X(3.5)},${Y(vals[0]-4)} ${X(6)},${Y(vals[1]-4)} ${X(6)},${Y(vals[1]+4)} ${X(3.5)},${Y(vals[0]+4)}`,fill:'#2F6FB3',opacity:.12});
+    el('line',{x1:X(3.5),y1:Y(vals[0]),x2:X(6),y2:Y(vals[1]),stroke:'#2F6FB3','stroke-width':2});
+    let sd=3;for(let i=0;i<16;i++){const p=3.5+((i*37)%25)/10,s=i%3;sd=(sd*7+5)%11;el('circle',{cx:X(p),cy:Y(pred(J,k,p)+sd-5),r:3,fill:['#E07B39','#1D983A','#8A2BE2'][s]})}
+    const ps=+P.sl.p.i.value;el('line',{x1:X(4.5),y1:5,x2:X(4.5),y2:115,stroke:'#52606D','stroke-dasharray':'3 3'});el('line',{x1:X(ps),y1:5,x2:X(ps),y2:115,stroke:'#1D983A'});
+    ch.append(svg,E('div','m-hint',ui.chartHint));a.explain('chart');a.now(ui.nowChart)}});
+  P.right.append(ch);a.mock.append(P.g);const words=E('table','m-t pp-st');words.style.marginTop='8px';const wb=E('tbody');ui.words.forEach(([x,y])=>{const tr=E('tr');tr.append(E('td',null,x),E('td',null,y));wb.append(tr)});words.append(wb);a.mock.append(words);
+  a.spot(words,'words',1);a.spot(P.tbw,'clickrow',2);a.spot(ch,'chart',3);a.now(ui.nowChartStart);}
+/* 6 Find settings */
+function sFind(a){const E=a.el,ui=a.T.ui;const P=playground(a);const box=E('div','ja-box');box.style.marginTop='6px';
+  const r=E('div','ja-row'),main=E('select');[['st','Stability 1.0'],['fpm','Points/m']].forEach(([v,l])=>main.append(Object.assign(E('option',null,l+' + '+a.app('pp.goal.up')),{value:v})));main.addEventListener('click',e=>e.stopPropagation());
+  const fb=E('span','m-btn green',a.app('pp.find'));r.append(a.app('pp.main')+':',main,fb);const tabs=E('div','pp-tabs');tabs.append(E('span',null,a.app('pp.tabChart')),E('span','on',a.app('pp.tabSugg')));const pane=E('div','pp-pane');box.append(r,tabs,pane);P.right.append(box);a.mock.append(P.g);
+  fb.addEventListener('click',e=>{e.stopPropagation();pane.innerHTML='';const k=main.value,J=P.J,sign=J.b[k][1]>0?1:-1;
+    const t=E('table','m-t pp-st');t.innerHTML='<thead><tr><th>#</th><th>Air pressure</th><th>Overfeed (%)</th><th>'+(k==='st'?'Stability 1.0':'Points/m')+'</th></tr></thead>';const tb=E('tbody');
+    [0.5,1.0,0.25].forEach((dp,i)=>{const p=Math.min(6,Math.max(3.5,4.5+sign*dp)),of=3+(i===2?.5:0);const tr=E('tr');tr.style.cursor='pointer';
+      tr.append(E('td',null,String(i+1)),(()=>{const td=E('td');td.append(E('b',null,p.toFixed(1)),` (${sign>0?'+':'−'}${dp})`);return td})(),E('td',null,of.toFixed(1)+(of!==3?' (+0.5)':'')),E('td',null,pred(J,k,p).toFixed(0)));
+      tr.addEventListener('click',x=>{x.stopPropagation();P.sl.p.i.value=p;P.sl.of.i.value=of;P.sl.p.i.dispatchEvent(new Event('input'));a.now(ui.nowSugg)});tb.append(tr)});
+    t.append(tb);pane.append(t,E('div','m-hint',ui.suggHint));a.now(ui.nowFoundSugg)});
+  a.spot(main,'main',1);a.spot(fb,'find',2);a.spot(pane,'sugg',3);a.appButton('▶ '+a.app('ja.title'),'/tools/jet-advisor');a.appButton('▶ '+a.app('pp.title'),'/tools/process-playground');a.now(ui.nowFindStart);}
+TUT.start({scenes:[sTwo,sAdvisor,sDetail,sPlay,sChart,sFind]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
