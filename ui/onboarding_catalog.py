@@ -325,6 +325,17 @@ MODULES: List[Module] = [
         minutes=7,
     ),
     Module(
+        key="tt_label_generator",
+        category="tt_tools",
+        web_only=True,
+        title={"en": "Label Generator", "de": "Etiketten-Generator", "es": "Generador de etiquetas", "zh": "标签生成器"},
+        summary={"en": "Tutorial: text, logo and table elements, placing and anchoring, static text, data fields and running numbers, copies or one label per trial, start place on the sheet, saving designs.",
+                 "de": "Tutorial: Text-, Logo- und Tabellen-Elemente, platzieren und verankern, fester Text, Datenfelder und laufende Nummer, Kopien oder ein Etikett pro Versuch, Startplatz auf dem Bogen, Entwürfe speichern.",
+                 "es": "Tutorial: elementos de texto, logo y tabla, colocar y anclar, texto fijo, campos de datos y número correlativo, copias o una etiqueta por ensayo, posición inicial en la hoja, guardar diseños.",
+                 "zh": "教程：文本、标志和表格元素，放置与锚定，固定文本、数据字段和流水号，多份或每个试验一张标签，标签纸起始位置，保存设计。"},
+        minutes=6,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
