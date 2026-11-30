@@ -301,6 +301,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_yarn_stock",
+        category="tt_stock",
+        web_only=True,
+        title={"en": "Yarn Stock & stock take", "de": "Garnlager & Inventur", "es": "Almacén de hilo e inventario", "zh": "纱线库存与盘点"},
+        summary={"en": "Tutorial: overview by yarn and batch with status and minimum stock, editing spools, used in and history, discard, new delivery with labels, go to spool and rack lookup, stock take rounds and checking a location.",
+                 "de": "Tutorial: Übersicht nach Garn und Batch mit Status und Mindestbestand, Spulen bearbeiten, Verwendet in und Verlauf, Ausbuchen, neue Lieferung mit Etiketten, Zu Spule und Gestell-Suche, Inventur-Runden und einen Platz prüfen.",
+                 "es": "Tutorial: resumen por hilo y lote con estado y stock mínimo, editar bobinas, usado en e historial, dar de baja, entrega nueva con etiquetas, ir a bobina y buscar estantería, rondas de inventario y revisar una ubicación.",
+                 "zh": "教程：按纱线和批次的概览（状态和最低库存）、编辑线轴、用于和历史、报废、新到货与标签、转到线轴和货架查询、盘点轮次以及检查库位。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
