@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YarnScope DTY</title>
+<!-- TrippleT tutorial "YarnScope DTY" (area "tripplet", group Labor & Messen, web only): Show Experiment tab YarnScope
+     (frontend/src/components/YarnScopeView.tsx, YarnScopeCompare.tsx, YarnScopeBatch.tsx; analysis ui/yarnscope/dty_service.py).
+     Engine tutorial.js + tutorial.css, texts in tt_yarnscope_dty_texts.js. Invented signal and numbers; the "analysis" here is a toy.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.ys-flow{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap}
+.ys-st{flex:1;min-width:110px;border:1px solid var(--m-line);border-radius:6px;background:#fff;padding:8px;font-size:12px}
+.ys-st b{display:block;margin-bottom:3px}
+.ys-ar{align-self:center;color:#9AA5B1;font-size:18px}
+.ys-grid{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px}
+.ys-list div{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border-radius:3px;font-size:11px;cursor:pointer}
+.ys-list div.on{background:#E3EEFA}.ys-list div.off{cursor:default;color:#9AA5B1}
+.ys-list i{font-style:normal;font-size:10px}
+.ys-ok{color:#1D983A}.ys-pend{color:#B26A00}
+.ys-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;margin-bottom:6px}
+.ys-bar input,.ys-bar select{font:inherit;font-size:11px;padding:1px 4px;border:1px solid var(--m-line);border-radius:3px;width:54px}
+.ys-seg span{display:inline-block;border:1px solid var(--m-line);padding:1px 8px;font-size:11px;cursor:pointer}.ys-seg span.on{background:#2F6FB3;color:#fff}
+.ys-cards{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ys-card{border:1px solid var(--m-line);border-radius:5px;padding:4px 8px;font-size:10px;background:#fff;min-width:80px}
+.ys-card b{display:block;font-size:14px;color:#1F2933}
+.ys-plot{border:1px solid var(--m-line);border-radius:4px;background:#fff}
+svg.ys text{font:9px var(--font-body);fill:#52606D}
+.ys-chk label{display:inline-flex;gap:3px;align-items:center;font-size:11px;margin-right:8px;cursor:pointer}
+.ys-cmp td{text-align:left!important;font-size:11px}
+</style>
+<script src="tt_yarnscope_dty_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* invented DTY thickness signal: knots (thin, ~120 µm) and open spots (thick, ~230 µm), plus a slow process wave */
+function signal(seed,len,wave){let s=seed;const r=()=>(s=s*16807%2147483647)/2147483647;const out=[];let x=0;
+  while(x<len){const kn=4+r()*3,op=8+r()*10;const w=wave*Math.sin(x/3.2)+(seed%3)*4;out.push({x,len:kn,v:120+r()*12+w,knot:true});x+=kn/1000;out.push({x,len:op,v:220+r()*25+w,knot:false});x+=op/1000}return out}
+const TRIALS=[{t:'V001',st:'ok',seed:7},{t:'V002',st:'ok',seed:11},{t:'V003',st:'pend',seed:19},{t:'V004',st:'none'}];
+function svgOf(W,H){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','ys');svg.style.width='100%';
+  const el=(t,at,tx)=>{const e=document.createElementNS(ns,t);Object.entries(at).forEach(([k,v])=>e.setAttribute(k,v));if(tx!=null)e.textContent=tx;svg.append(e);return e};return {svg,el}}
+const Y=(v,H)=>H-14-(H-24)*(v-90)/180;
+function drawView(a,view,seed,from,win,o={}){const W=520,H=180,{svg,el}=svgOf(W,H);const segs=signal(seed,from+win+1,o.wave??8).filter(s=>s.x>=from&&s.x<=from+win);const X=x=>34+(W-40)*(x-from)/win;
+  el('line',{x1:34,y1:H-14,x2:W-4,y2:H-14,stroke:'#9AA5B1'});[120,180,240].forEach(v=>{el('text',{x:30,y:Y(v,H)+3,'text-anchor':'end'},String(v));el('line',{x1:34,y1:Y(v,H),x2:W-4,y2:Y(v,H),stroke:'#EEF1F4'})});
+  el('text',{x:W-6,y:H-2,'text-anchor':'end'},`m ${from} – ${from+win}`);el('text',{x:4,y:10},'µm');
+  if(view==='signal'){let d='';segs.forEach((s,i)=>{const x1=X(s.x),x2=X(s.x+s.len/1000);d+=`${i?'L':'M'}${x1},${Y(s.v,H)} L${x2},${Y(s.v+(s.knot?4:-6),H)} `});el('path',{d,fill:'none',stroke:'#2F6FB3','stroke-width':1})}
+  if(view==='segment'){segs.forEach(s=>el('circle',{cx:X(s.x+s.len/2000),cy:Y(s.v,H),r:2.2,fill:s.knot?'#2F6FB3':'#1D983A'}))}
+  if(view==='mirror'){segs.forEach(s=>{const h=(s.v-60)/3.2,x1=X(s.x),x2=Math.max(x1+1,X(s.x+s.len/1000));el('rect',{x:x1,y:H/2-h/2,width:x2-x1,height:h,fill:'#3E4C59'})})}
+  const roll=(arr,n)=>arr.map((_,i)=>{const sl=arr.slice(Math.max(0,i-n),i+n+1);return sl.reduce((p,q)=>p+q,0)/sl.length});
+  if(view==='segment'&&o.trends){const opens=segs.filter(s=>!s.knot),knots=segs.filter(s=>s.knot);const n=o.roll||6;
+    if(o.trends.open_knot){const m=opens.map((s,i)=>(s.v+(knots[i]?knots[i].v:s.v))/2),r=roll(m,n);el('polyline',{points:opens.map((s,i)=>`${X(s.x)},${Y(r[i],H)}`).join(' '),fill:'none',stroke:'#E07B39','stroke-width':2})}
+    if(o.trends.peak_valley){const m=opens.map((s,i)=>(s.v+(knots[i+1]||knots[i]||s).v)/2+3),r=roll(m,n);el('polyline',{points:opens.map((s,i)=>`${X(s.x)},${Y(r[i],H)}`).join(' '),fill:'none',stroke:'#8A2BE2','stroke-width':2,'stroke-dasharray':'4 3'})}
+    if(o.trends.opening){const r=roll(opens.map(s=>s.v),n);el('polyline',{points:opens.map((s,i)=>`${X(s.x)},${Y(r[i],H)}`).join(' '),fill:'none',stroke:'#1D983A','stroke-width':2})}}
+  return {svg,segs}}
+function trialList(a,onPick,o={}){const E=a.el,box=E('div','ys-list');TRIALS.forEach(tr=>{const d=E('div',tr.st==='none'?'off':'');const lab=E('span');if(o.check&&tr.st!=='none'){const c=E('input');c.type='checkbox';c.addEventListener('click',e=>{e.stopPropagation();o.check(tr,c.checked)});lab.append(c,' ')}
+    lab.append(tr.t);d.append(lab,E('i',tr.st==='ok'?'ys-ok':tr.st==='pend'?'ys-pend':'',a.app(tr.st==='ok'?'ys.analysed':tr.st==='pend'?'ys.notAnalysed':'ys.noFile')));
+    if(tr.st!=='none')d.addEventListener('click',e=>{e.stopPropagation();[...box.children].forEach(x=>x.classList.toggle('on',x===d));onPick(tr)});box.append(d)});return box}
+
+/* 1 What it is */
+function sWhat(a){const E=a.el,ui=a.T.ui,f=E('div','ys-flow');ui.flow.forEach(([t,d],i)=>{if(i)f.append(E('span','ys-ar','→'));const b=E('div','ys-st');b.append(E('b',null,t),E('span',null,d));f.append(b);a.spot(b,['sensor','file','analysis','db'][i],i+1)});
+  a.mock.append(f);const v=drawView(a,'signal',7,0,0.15);const p=E('div','ys-plot');p.style.marginTop='10px';p.append(v.svg);a.mock.append(p);a.spot(p,'signal',5);}
+/* 2 Tab + trial list (interactive) */
+function sList(a){const E=a.el,ui=a.T.ui,w=E('div','m-win'),tabs=E('div','m-tabs');['Machine Data','Itemat Lab',a.app('tab.dtyomat'),'YarnScope'].forEach((x,i)=>tabs.append(E('span','m-tab'+(i===3?' on':''),x)));
+  const body=E('div','m-body'),g=E('div','ys-grid'),right=E('div');right.append(E('div','m-hint',a.app('ys.pick')));
+  const list=trialList(a,tr=>{right.innerHTML='';right.append(E('div','m-hint',a.app('ys.analysing',{label:tr.t})));a.now(a.fmt(ui.nowAnalysing,{t:tr.t}));
+    setTimeout(()=>{right.innerHTML='';const p=E('div','ys-plot');p.append(drawView(a,'segment',tr.seed,0,1).svg);right.append(p);a.now(tr.st==='ok'?ui.nowDone:ui.nowDonePend)},600)});
+  g.append(list,right);body.append(g);w.append(tabs,body);a.mock.append(w);
+  a.spot(tabs.lastChild,'tab',1);a.spot(list,'list',2);a.spot(right,'right',3);a.now(ui.nowList);}
+/* 3 Views (interactive) */
+function sViews(a){const E=a.el,ui=a.T.ui;let view='segment',from=0,win=1;const bar=E('div','ys-bar'),seg=E('span','ys-seg');
+  ['segment','signal','mirror'].forEach(v=>{const s=E('span',v===view?'on':'',a.app('ys.view.'+v));s.addEventListener('click',e=>{e.stopPropagation();view=v;[...seg.children].forEach(x=>x.classList.toggle('on',x===s));draw();a.now(ui['now_'+v])});seg.append(s)});
+  const fi=E('input'),wi=E('input');fi.value=from;wi.value=win;[fi,wi].forEach(i=>{i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('input',()=>{from=Math.max(0,+fi.value||0);win=Math.min(100,Math.max(.1,+wi.value||1));draw();a.now(ui.nowWindow)})});
+  bar.append(seg,a.app('ys.start'),fi,'m',a.app('ys.window'),wi,'m');const p=E('div','ys-plot');a.mock.append(bar,p);
+  function draw(){p.innerHTML='';p.append(drawView(a,view,7,from,win).svg)}draw();a.spot(seg,'views',1);a.spot(fi,'from',2);a.spot(wi,'window',3);a.now(ui.nowViewsStart);}
+/* 4 Trends and metrics (interactive) */
+function sTrends(a){const E=a.el,ui=a.T.ui;const tr={open_knot:true,peak_valley:false,opening:false};let rollN=6,unit='Meter';const chk=E('div','ys-chk');
+  Object.keys(tr).forEach(k=>{const l=E('label'),c=E('input');c.type='checkbox';c.checked=tr[k];c.addEventListener('click',e=>{e.stopPropagation();tr[k]=c.checked;draw();a.now(ui['tr_'+k])});l.append(c,a.app('ys.trend.'+k));l.title=a.T.app['ys.trend.'+k];chk.append(l)});
+  const bar=E('div','ys-bar'),ri=E('input'),ru=E('select');ri.value='1';[['Meter',a.app('ys.roll.Meter')],['Paare',a.app('ys.roll.Paare')]].forEach(([v,l])=>ru.append(Object.assign(E('option',null,l),{value:v})));
+  [ri,ru].forEach(x=>{x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('input',()=>{rollN=Math.max(1,Math.round((+ri.value||1)*(ru.value==='Meter'?6:1)));draw();a.now(ui.nowRoll)});x.addEventListener('change',()=>x.dispatchEvent(new Event('input')))});
+  bar.append(chk,ri,ru);const p=E('div','ys-plot'),cards=E('div','ys-cards');a.mock.append(bar,p,cards);
+  function draw(){p.innerHTML='';const v=drawView(a,'segment',7,0,3,{trends:tr,roll:rollN});p.append(v.svg);const opens=v.segs.filter(s=>!s.knot).map(s=>s.v).sort((x,y)=>x-y);const med=opens[opens.length>>1]||0;
+    cards.innerHTML='';[['ys.m.median',med.toFixed(0)+' µm'],['ys.m.drift',(1.8).toFixed(1)+' µm/m'],['ys.m.endDelta','+4 µm'],['ys.m.wavelength','20.1 m'],['ys.m.waveCv','4.2 %'],['ys.m.peakValley',(med-122).toFixed(0)+' µm']].forEach(([k,val])=>{const c=E('div','ys-card');c.append(a.app(k),E('b',null,val));cards.append(c)})}
+  draw();a.spot(chk,'trends',1);a.spot(bar.querySelector('input:not([type])')||ri,'roll',2);a.spot(cards,'cards',3);a.now(ui.nowTrendsStart);}
+/* 5 Process wave + comparison (interactive) */
+function sWave(a){const E=a.el,ui=a.T.ui;const sel=new Set(['V001','V002']);let norm=false;
+  const wbox=E('div','ys-plot');const {svg,el}=svgOf(520,140);const X=x=>34+480*x/100,YY=v=>120-100*(v-150)/80;
+  let pts='',fit='';for(let x=0;x<=100;x+=2.5){const v=185+8*Math.sin(x/3.2*1)+((x*7)%5)-2;pts+=`${X(x)},${YY(v)} `;fit+=`${X(x)},${YY(185+8*Math.sin(x/3.2))} `}
+  el('polyline',{points:pts,fill:'none',stroke:'#2F6FB3','stroke-width':1.5});el('polyline',{points:fit,fill:'none',stroke:'#E07B39','stroke-width':2,'stroke-dasharray':'5 3'});el('text',{x:36,y:10},a.app('ys.wave.title'));wbox.append(svg);
+  const cards=E('div','ys-cards');[['ys.wave.dominant','20.1 m'],['ys.wave.amplitude','8.0 µm'],['ys.wave.share','61 %'],['ys.wave.rms','2.3 µm']].forEach(([k,v])=>{const c=E('div','ys-card');c.append(a.app(k),E('b',null,v));cards.append(c)});
+  const cbox=E('div','m-card');cbox.style.marginTop='8px';cbox.append(E('div','m-ct',a.app('ys.cmp.title')));
+  const list=trialList(a,()=>{}, {check:(tr,on)=>{on?sel.add(tr.t):sel.delete(tr.t)}});[...list.querySelectorAll('input')].forEach(c=>{c.checked=sel.has(c.parentElement.textContent.trim())});
+  const nl=E('label'),nc=E('input');nc.type='checkbox';nc.addEventListener('click',e=>{e.stopPropagation();norm=nc.checked});nl.append(nc,' '+a.app('ys.cmp.norm'));
+  const run=E('span','m-btn green',a.app('ys.cmp.run'));const res=E('div');cbox.append(list,nl,E('br'),run,res);
+  run.addEventListener('click',e=>{e.stopPropagation();res.innerHTML='';if(sel.size<2){a.now(ui.nowMin2);return}if(sel.size>6)return;
+    const t=E('table','m-t ys-cmp');t.innerHTML=`<thead><tr><th>Trial</th><th>${norm?'Δ median':'Median [µm]'}</th><th>λ [m]</th><th>A [µm]</th><th>${a.app('ys.cmp.h.verdict')}</th></tr></thead>`;const tb=E('tbody');
+    [...sel].sort().forEach((x,i)=>{const tr=E('tr');tr.append(E('td',null,x),E('td',null,norm?'0':String(180+i*6)),E('td',null,(20.1+i*.8).toFixed(1)),E('td',null,(8-i*1.5).toFixed(1)),E('td',null,a.app(['ys.cmp.verdict.robust_wave_evidence','ys.cmp.verdict.inconsistent_evidence','ys.cmp.verdict.not_supported'][i%3])));tb.append(tr)});
+    t.append(tb);res.append(t);a.now(ui.nowCompared)});
+  a.mock.append(wbox,cards,cbox);a.spot(wbox,'wave',1);a.spot(cards,'wavecards',2);a.spot(list,'pick',3);a.spot(nl,'norm',4);a.spot(run,'run',5);a.now(ui.nowWaveStart);}
+/* 6 Save, batch, automatic */
+function sSave(a){const E=a.el,ui=a.T.ui;const g=E('div','m-cards');a.mock.append(g);
+  const c1=E('div','m-card');c1.append(E('div','m-ct','💾 '+a.app('ys.save')));const sv=E('span','m-btn green',a.app('ys.save'));c1.append(sv);sv.addEventListener('click',e=>{e.stopPropagation();a.now(a.app('ys.saved'))});
+  const c2=E('div','m-card');c2.append(E('div','m-ct',a.app('ysb.title')));const l=E('label');const c=E('input');c.type='checkbox';c.checked=true;c.addEventListener('click',e=>e.stopPropagation());l.append(c,' '+a.app('ysb.onlyPending'));
+  const l2=E('label');const c2b=E('input');c2b.type='checkbox';c2b.checked=true;c2b.addEventListener('click',e=>e.stopPropagation());l2.append(c2b,' '+a.app('ysb.save'));const st=E('span','m-btn green',a.app('ysb.start'));
+  c2.append(l,E('br'),l2,E('br'),st);st.addEventListener('click',e=>{e.stopPropagation();a.now(c.checked?ui.nowBatchPending:ui.nowBatchAll)});
+  const c3=E('div','m-card');c3.append(E('div','m-ct','🔔 '+a.app('bell.title')),E('div',null,ui.autoDemo));
+  const c4=E('div','m-card');c4.append(E('div','m-ct',a.app('ms.btn')),E('div','m-hint',ui.measureNext));
+  g.append(c1,c2,c3,c4);a.spot(c1,'save',1);a.spot(c2,'batch',2);a.spot(c3,'auto',3);a.spot(c4,'measure',4);}
+TUT.start({scenes:[sWhat,sList,sViews,sTrends,sWave,sSave]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
