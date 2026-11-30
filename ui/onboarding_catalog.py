@@ -53,6 +53,7 @@ START_MODULE = "textile_chain"
 START_CATEGORY = "start"
 
 CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinning before texturing)
+    "tt_basics": {"en": "Basics", "de": "Grundlagen", "es": "Conceptos básicos", "zh": "基础"},
     "tt_experiments": {"en": "Experiments", "de": "Experimente", "es": "Experimentos", "zh": "试验"},
     "company": {"en": "Company", "de": "Unternehmen", "es": "Empresa", "zh": "公司"},
     "spinning": {"en": "Spinning", "de": "Spinnerei", "es": "Hilatura", "zh": "纺丝"},
@@ -76,6 +77,7 @@ CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinnin
 
 # area (AREAS key) of every category
 CATEGORY_AREA: Dict[str, str] = {
+    "tt_basics": "tripplet",
     "tt_experiments": "tripplet",
     "company": "heberlein",
     "spinning": "technology", "dty": "technology", "aty": "technology", "ac": "technology", "splicing": "technology",
@@ -137,6 +139,17 @@ MODULES: List[Module] = [
                  "es": "Inicio: de la fibra al tejido acabado - mapa del proceso con todas las páginas, matriz de fabricantes a lo largo de la cadena, temas abiertos.",
                  "zh": "开始：从纤维到成品面料——包含所有页面的工艺地图、全产业链制造商矩阵、待补充主题。"},
         minutes=3,
+    ),
+    Module(
+        key="tt_first_steps",
+        category="tt_basics",
+        web_only=True,
+        title={"en": "First steps", "de": "Erste Schritte", "es": "Primeros pasos", "zh": "入门"},
+        summary={"en": "Tutorial: sidebar, quick search (Ctrl+F), help (F1), the bell, your settings and looks, tablet and phone.",
+                 "de": "Tutorial: Seitenleiste, Schnellsuche (Strg+F), Hilfe (F1), Glocke, deine Einstellungen und Darstellungen, Tablet und Handy.",
+                 "es": "Tutorial: barra lateral, búsqueda rápida (Ctrl+F), ayuda (F1), la campana, tus ajustes y aspectos, tableta y móvil.",
+                 "zh": "教程：侧边栏、快速搜索（Ctrl+F）、帮助（F1）、铃铛、个人设置和外观、平板和手机。"},
+        minutes=5,
     ),
     Module(
         key="tt_show_experiment",

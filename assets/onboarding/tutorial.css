@@ -137,3 +137,28 @@ table.m-t td input{width:70px;font:inherit;text-align:right;border:none;outline:
   .caption{grid-template-columns:1fr;gap:14px}
   header{flex-direction:column}
 }
+
+/* ---------- mock: app shell (sidebar + page), phone ---------- */
+.m-shell{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:330px}
+.m-shell.collapsed{grid-template-columns:52px minmax(0,1fr)}
+.m-shell.collapsed .m-lbl{display:none}
+.m-sb{background:#1F2D3D;color:#DDE5EE;border-radius:6px 0 0 6px;padding:10px 8px;display:flex;flex-direction:column;gap:8px;font-size:12px}
+.m-sb-logo{font-weight:800;letter-spacing:.06em;color:#fff;padding:2px 6px;display:flex;justify-content:space-between;align-items:center}
+.m-sb-row{display:flex;gap:6px}
+.m-sb-search{flex:1;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:5px;padding:5px 8px;color:#B8C4D0}
+.m-sb-search kbd{margin-left:auto;font:10px var(--font-mono);border:1px solid rgba(255,255,255,.3);border-radius:3px;padding:0 3px}
+.m-sb-ico{width:28px;height:26px;border-radius:5px;background:rgba(255,255,255,.1);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.m-sb-sec{display:flex;flex-direction:column;gap:1px}
+.m-sb-head{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8FA3B8;padding:4px 6px}
+.m-sb-item{padding:4px 8px;border-radius:4px;display:flex;justify-content:space-between;align-items:center;white-space:nowrap}
+.m-sb-item.on{background:rgba(255,255,255,.14);color:#fff}
+.m-sb-badge{background:#D6453D;color:#fff;border-radius:9px;font-size:10px;padding:0 6px}
+.m-sb-foot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.m-acct{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border-radius:6px;padding:6px}
+.m-avatar{width:28px;height:28px;border-radius:50%;background:#2F6FB3;color:#fff;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.m-acct small{display:block;color:#8FA3B8;font-size:10px}
+.m-main{background:#fff;border-radius:0 6px 6px 0;padding:12px;position:relative}
+.m-phone{width:240px;height:440px;border:10px solid #1F2933;border-radius:26px;background:#fff;overflow:hidden;position:relative;font-size:12px;margin:0 auto}
+.m-topbar{background:#1F2D3D;color:#fff;display:flex;align-items:center;gap:8px;padding:8px 10px;font-weight:600}
+.m-drawer{position:absolute;top:0;bottom:0;left:0;width:78%;background:#1F2D3D;color:#DDE5EE;padding:10px;transform:translateX(-102%);transition:transform .25s;z-index:5}
+.m-drawer.open{transform:none}

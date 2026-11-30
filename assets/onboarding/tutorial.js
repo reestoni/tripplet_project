@@ -41,7 +41,7 @@ const api={
   /* make el a hotspot; num = small green number on it */
   spot(e,key,num){e.classList.add('spot');e.dataset.spot=key;e.tabIndex=0;
     if(num!=null){const n=el('span','num',String(num));e.append(n)}
-    e.addEventListener('click',ev=>{ev.stopPropagation();explain(sel===key?null:key)});
+    e.addEventListener('click',ev=>{ev.stopPropagation();explain(key)});   // a click elsewhere clears it
     e.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();explain(key)}});return e},
   explain,
   now:s=>{$('xnow').textContent=s?'▸ '+s:''},

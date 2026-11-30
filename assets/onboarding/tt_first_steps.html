@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>First steps</title>
+<!-- TrippleT tutorial "Erste Schritte" (area "tripplet", group Grundlagen, web only). Engine tutorial.js + tutorial.css,
+     texts in tt_first_steps_texts.js ("app" = labels of the web app, copied from frontend/src/texts.ts). Mock with invented
+     demo names. window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+/* scene 5: preview of the five looks (rough sketch of each, not the real CSS) */
+.lk-prev{border:1px solid var(--m-line);border-radius:6px;overflow:hidden;display:grid;grid-template-columns:70px 1fr;height:120px;margin-top:10px}
+.lk-prev .s{background:#1F2D3D}.lk-prev .p{background:#fff;padding:8px;display:flex;flex-direction:column;gap:5px}
+.lk-prev .h{height:12px;width:60%;background:#2F6FB3;border-radius:2px}.lk-prev .r{height:8px;background:#E5E9ED;border-radius:2px}
+.lk-prev.modern .s{background:#F4F6F8;border-right:1px solid #E1E5EA}.lk-prev.modern .p{font-family:system-ui}.lk-prev.modern .h{border-radius:6px}
+.lk-prev.night .s{background:#0E141B}.lk-prev.night .p{background:#161D26}.lk-prev.night .r{background:#2A3440}.lk-prev.night .h{background:#4EA1FF;box-shadow:0 0 8px #4EA1FF}
+.lk-prev.blueprint .s,.lk-prev.blueprint .p{background:#1E4B8F;background-image:linear-gradient(rgba(255,255,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.12) 1px,transparent 1px);background-size:10px 10px}
+.lk-prev.blueprint .h,.lk-prev.blueprint .r{background:transparent;border:1px solid #fff}
+.lk-prev.heberlein .s{background:#1B232C;border-right:3px solid #1D983A}.lk-prev.heberlein .h{background:#1D983A}.lk-prev.heberlein .r{background:#E7EFE8}
+.lk-opts{display:flex;flex-wrap:wrap;gap:6px}
+.lk-opts label{border:1px solid var(--m-line);border-radius:5px;padding:4px 8px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
+.lk-opts label.on{border-color:var(--m-accent);background:#EEF4FB}
+.qs-res div{padding:3px 6px;border-radius:3px}.qs-res div.on{background:#EEF4FB}
+.qs-field{display:grid;grid-template-columns:90px 1fr;gap:6px;align-items:center;margin-bottom:5px}
+.qs-field input{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--m-line);border-radius:4px}
+.bell-list div.it{padding:6px 8px;border-bottom:1px solid var(--m-line);display:flex;justify-content:space-between;gap:8px}
+.bell-list div.it.new{background:#F2F8FF;font-weight:600}
+</style>
+<script src="tt_first_steps_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* sidebar of the web app (mock) */
+function sidebar(a,o={}){
+  const E=a.el,sb=E('div','m-sb');
+  const logo=E('div','m-sb-logo');logo.append(E('span','m-lbl','TRIPPLET'));const col=E('span','m-sb-ico','«');col.title=a.app('sb.collapse');logo.append(col);sb.append(logo);
+  const row=E('div','m-sb-row'),se=E('div','m-sb-search');se.append('🔍',E('span','m-lbl',a.app('sb.searchHint')),E('kbd','m-lbl','Ctrl F'));
+  const rec=E('span','m-sb-ico','🕘');rec.title=a.app('recent.title');row.append(se,rec);sb.append(row);
+  const secs=E('div');
+  const SEC=[['sec.Navigation',[['nav./experiments',''],['nav./backlog','3'],['nav./experiments/new','1']]],
+    ['sec.Experiment Requests',[['nav./requests','']]],['sec.Tools',[['nav./tools/yarn-stock',''],['nav./tools/smart-chart','']]],['sec.Admin',[]]];
+  const secEls=[];
+  SEC.forEach(([h,items],si)=>{const s=E('div','m-sb-sec'),hd=E('div','m-sb-head m-lbl',a.app(h)+(items.length?' ▾':' ▸'));s.append(hd);
+    items.forEach(([k,b],j)=>{const it=E('div','m-sb-item'+(si===0&&j===1?' on':''));it.append(E('span','m-lbl',a.app(k)));if(b)it.append(E('span','m-sb-badge',b));s.append(it)});
+    secs.append(s);secEls.push(s)});
+  sb.append(secs);
+  const foot=E('div','m-sb-foot'),tools=E('div','m-sb-row');
+  const ic={};[['kb','📚',a.app('nav./knowledge-base')],['help','?',a.app('nav./help')],['news','✨',a.app('sb.whatsNew')],['bell','🔔',a.app('bell.title')]].forEach(([k,i,t])=>{
+    const b=E('span','m-sb-ico',i);b.title=t;if(k==='bell'){b.style.position='relative';const n=E('span','m-sb-badge','2');n.style.cssText='position:absolute;top:-6px;right:-6px';b.append(n)}ic[k]=b;tools.append(b)});
+  const acct=E('div','m-acct'),av=E('span','m-avatar','DM'),nm=E('span','m-lbl');nm.append('Demo Muster',E('small',null,a.T.ui.levelDemo));acct.append(av,nm);
+  foot.append(tools,acct);sb.append(foot);
+  return {sb,logo,col,se,rec,secs,secEls,tools,ic,acct};
+}
+function shell(a){const E=a.el,w=E('div','m-win m-shell');const S=sidebar(a);const main=E('div','m-main');w.append(S.sb,main);a.mock.append(w);return {w,main,...S}}
+
+/* 1 Sidebar */
+function sSidebar(a){
+  const S=shell(a);S.main.append(a.el('div','m-title','Backlog'),a.el('div','m-hint','…'));
+  a.spot(S.se,'search',1);a.spot(S.rec,'recent',2);a.spot(S.secEls[0],'sections',3);a.spot(S.secEls[0].querySelector('.m-sb-badge'),'badge');
+  a.spot(S.tools,'footer',4);a.spot(S.acct,'account',5);a.spot(S.col,'collapse',6);
+  S.col.addEventListener('click',()=>{S.w.classList.toggle('collapsed');S.col.textContent=S.w.classList.contains('collapsed')?'»':'«';a.explain('collapse')});
+  S.secEls.forEach(s=>{const h=s.querySelector('.m-sb-head');h.style.cursor='pointer';h.addEventListener('click',e=>{e.stopPropagation();
+    const items=[...s.querySelectorAll('.m-sb-item')];if(!items.length)return;const hide=items[0].style.display!=='none';items.forEach(i=>i.style.display=hide?'none':'');
+    h.textContent=h.textContent.replace(/[▾▸]$/,hide?'▸':'▾');a.explain('sections')})});
+}
+/* 2 Search (interactive) */
+const DEMO=[['DEMO-0001','Demo series A','Demo jet A','PES 167f48','Demo DTY 1'],['DEMO-0002','Demo series B','Demo jet B','PES 167f48','Demo DTY 1'],
+  ['DEMO-0003','Demo series C','Demo jet A','PA 78f68','Demo DTY 2'],['DEMO-0004','Demo ATY test','Demo jet C','PES 300f96','Demo ATY 1']];
+function sSearch(a){
+  const E=a.el,S=shell(a);const box=E('div','m-card');box.append(E('div','m-ct','🔍 '+a.app('qsr.title')));
+  const keys=['qsr.series','qsr.jet','qsr.yarn','qsr.machine','qsr.conclusion'],inp=[];
+  keys.forEach((k,i)=>{const f=E('label','qs-field');f.append(E('span',null,a.app(k)));const x=E('input');x.placeholder=i===4?a.app('qsr.conclusionPh'):'';
+    x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('input',run);f.append(x);inp.push(x);box.append(f)});
+  const res=E('div','qs-res');box.append(res,E('div','m-hint',a.app('qsr.foot')));S.main.append(box);
+  a.spot(box.querySelector('.m-ct'),'dialog');a.spot(box.querySelectorAll('.qs-field')[1],'fields');a.spot(box.lastChild,'keys');
+  function run(){const q=inp.map(x=>x.value.trim().toLowerCase());res.innerHTML='';
+    if(!q.some(Boolean)){res.append(E('div','m-hint',a.app('qsr.hint')));return}
+    const hits=DEMO.filter(d=>q.slice(0,4).every((v,i)=>!v||v.split(',').map(s=>s.trim()).filter(Boolean).every(w=>(i===0?d[0]+' '+d[1]:d[i+1]).toLowerCase().includes(w))));
+    hits.forEach((d,i)=>res.append(E('div',i===0?'on':'',`${d[0]} – ${d[1]} · ${d[2]} · ${d[4]}`)));
+    if(!hits.length)res.append(E('div','m-hint','–'));a.now(a.fmt(a.T.ui.nowHits,{n:hits.length}))}
+  inp[0].value='demo';run();
+  a.spot(S.rec,'recent');
+}
+/* 3 Help */
+function sHelp(a){
+  const E=a.el,S=shell(a);
+  const dlg=E('div','m-card');dlg.append(E('div','m-ct',a.app('help.title')));
+  const f=E('div','qs-field');f.append(E('span',null,'🔍'),Object.assign(E('input'),{value:'Fazit'}));dlg.append(f);
+  const r=E('div','qs-res');[['Show Experiment','· Fazit / Conclusion'],['Backlog','· Archiv'],['📚 Knowledge Base','· …']].forEach((x,i)=>r.append(E('div',i?'':'on',x.join(' '))));dlg.append(r);
+  const q=E('span','m-btn','?');q.style.cssText='border-radius:50%;width:26px;justify-content:center;margin-top:10px';const tut=E('span','m-btn green',a.app('help.tutorial'));tut.style.marginLeft='8px';tut.style.marginTop='10px';
+  S.main.append(dlg,q,tut);
+  a.spot(dlg,'f1',1);a.spot(q,'qbtn',2);a.spot(tut,'tutorial',3);a.spot(S.ic.kb,'kb',4);a.spot(S.ic.news,'news',5);
+}
+/* 4 Bell */
+function sBell(a){
+  const E=a.el,S=shell(a);const card=E('div','m-card');const head=E('div','m-ct');head.append('🔔 '+a.app('bell.title'));card.append(head);
+  const list=E('div','bell-list');const items=a.T.ui.bellDemo.map((t,i)=>{const d=E('div','it'+(i<2?' new':''));d.append(E('span',null,t));const m=E('span','m-btn',a.app('bell.markRead'));d.append(m);list.append(d);
+    m.addEventListener('click',e=>{e.stopPropagation();d.classList.remove('new');upd()});d.addEventListener('click',()=>a.now(a.T.ui.nowOpenBell));return d});
+  const all=E('span','m-btn',a.app('bell.readAll'));all.addEventListener('click',e=>{e.stopPropagation();items.forEach(d=>d.classList.remove('new'));upd()});
+  card.append(list,all);S.main.append(card);
+  function upd(){const n=items.filter(d=>d.classList.contains('new')).length;const b=S.ic.bell.querySelector('.m-sb-badge');b.textContent=n;b.style.display=n?'':'none'}
+  a.spot(S.ic.bell,'bell',1);a.spot(list.firstChild,'entry',2);a.spot(all,'readall',3);
+}
+/* 5 Settings (look switch live) */
+function sSettings(a){
+  const E=a.el,S=shell(a);const card=E('div');
+  const menu=E('div','m-card');menu.append(E('div',null,'⚙ '+a.app('sb.settings')),E('div',null,'🌐 '+a.app('app.language')+': EN · DE · ES · 中文'),E('div',null,'⎋ '+a.app('sb.logout')));
+  a.spot(menu,'menu',1);
+  const set=E('div','m-card');set.style.marginTop='10px';set.append(E('div','m-ct',a.app('set.title')));
+  const lst=E('div','m-hint',[a.app('set.welcome'),a.app('set.start'),a.app('set.accent'),a.app('set.avatar'),a.app('set.tables'),a.app('pw.title')].join(' · '));set.append(lst);a.spot(lst,'more',2);
+  const th=E('div');th.style.marginTop='8px';th.append(E('b',null,a.app('set.theme')));const opts=E('div','lk-opts'),prev=E('div','lk-prev');prev.innerHTML='<div class="s"></div><div class="p"><div class="h"></div><div class="r"></div><div class="r"></div><div class="r" style="width:70%"></div></div>';
+  ['classic','modern','night','blueprint','heberlein'].forEach((k,i)=>{const l=E('label',i?'':'on');l.append(E('span',null,i?'○':'●'),a.app('set.theme.'+k));
+    l.addEventListener('click',e=>{e.stopPropagation();[...opts.children].forEach(x=>{x.classList.toggle('on',x===l);x.firstChild.textContent=x===l?'●':'○'});prev.className='lk-prev '+k;a.now(a.T.ui.looks[k])});opts.append(l)});
+  th.append(opts,prev);set.append(th);a.spot(th.querySelector('b'),'look',3);
+  card.append(menu,set);S.main.append(card);a.spot(S.acct,'account');
+}
+/* 6 Phone */
+function sPhone(a){
+  const E=a.el,wrap=E('div');wrap.style.cssText='display:flex;gap:24px;flex-wrap:wrap;justify-content:center';
+  const ph=E('div','m-phone'),top=E('div','m-topbar'),burger=E('span',null,'☰');burger.style.cursor='pointer';top.append(burger,E('span',null,'DEMO-0001'));ph.append(top);
+  const pager=E('div','m-bar');pager.style.padding='8px';const prevB=E('span','m-btn','◀'),lab=E('span',null,'V001 · 1/4'),nextB=E('span','m-btn','▶');pager.append(prevB,lab,nextB);ph.append(pager);
+  const tbl=E('table','m-t');tbl.style.cssText='margin:0 8px;width:calc(100% - 16px)';ph.append(tbl);
+  const V=[['4.0','800','85'],['4.5','800','92'],['5.0','800','101'],['5.5','800','110']];let i=0;
+  function draw(){tbl.innerHTML='';[['Air Pressure (bar)',0],['Speed (m/min)',1],['FP/m',2]].forEach(([l,k])=>{const tr=E('tr');tr.append(E('td',null,l),E('td',null,V[i][k]));tbl.append(tr)});lab.textContent=`V00${i+1} · ${i+1}/4`}
+  prevB.addEventListener('click',e=>{e.stopPropagation();i=Math.max(0,i-1);draw();a.explain('swipe')});nextB.addEventListener('click',e=>{e.stopPropagation();i=Math.min(3,i+1);draw();a.explain('swipe')});draw();
+  const dr=E('div','m-drawer');dr.append(E('div','m-sb-head',a.app('sec.Navigation')));[a.app('nav./experiments'),a.app('nav./backlog'),a.app('nav./experiments/new')].forEach(t=>dr.append(E('div','m-sb-item',t)));ph.append(dr);
+  burger.addEventListener('click',e=>{e.stopPropagation();dr.classList.toggle('open');a.explain('menu')});dr.addEventListener('click',e=>{e.stopPropagation();dr.classList.remove('open')});
+  let timer=0;tbl.addEventListener('pointerdown',()=>{timer=setTimeout(()=>{a.explain('longpress');a.now(a.T.ui.nowLong)},550)});['pointerup','pointerleave'].forEach(ev=>tbl.addEventListener(ev,()=>clearTimeout(timer)));
+  wrap.append(ph);a.mock.append(wrap);
+  a.spot(burger,'menu',1);a.spot(pager,'swipe',2);a.spot(tbl,'longpress',3);
+}
+TUT.start({scenes:[sSidebar,sSearch,sHelp,sBell,sSettings,sPhone]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
