@@ -277,6 +277,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_measure_live",
+        category="tt_lab",
+        web_only=True,
+        title={"en": "Measure & YarnScope Live", "de": "Messen & YarnScope Live", "es": "Medir y YarnScope en vivo", "zh": "测量和 YarnScope 实时"},
+        summary={"en": "Tutorial: measure trial by trial with the NI box, empty value, second sensor and automatic measuring; YarnScope Live with bookmarks, trials from a bookmark and the change log.",
+                 "de": "Tutorial: Versuch für Versuch mit der NI-Box messen, Leerwert, zweiter Sensor und automatisch messen; YarnScope Live mit Merken, Versuch aus der Merk-Zeile und Protokoll.",
+                 "es": "Tutorial: medir ensayo por ensayo con la caja NI, valor en vacío, segundo sensor y medición automática; YarnScope en vivo con marcas, ensayos desde una marca y registro.",
+                 "zh": "教程：用 NI 采集盒逐个测量试验、空值、第二个传感器和自动测量；YarnScope 实时的标记、从标记创建试验以及变更日志。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
