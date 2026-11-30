@@ -174,6 +174,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_all_experiments",
+        category="tt_experiments",
+        web_only=True,
+        title={"en": "All Experiments", "de": "All Experiments", "es": "All Experiments", "zh": "All Experiments"},
+        summary={"en": "Tutorial: the list of all series, filters by machine, name, ID and conclusion, sorting and opening, changing the status, right-click menu, phone.",
+                 "de": "Tutorial: die Liste aller Serien, Filter nach Maschine, Name, ID und Fazit, sortieren und öffnen, Status ändern, Rechtsklick-Menü, Handy.",
+                 "es": "Tutorial: la lista de todas las series, filtros por máquina, nombre, ID y conclusión, ordenar y abrir, cambiar el estado, menú de clic derecho, móvil.",
+                 "zh": "教程：所有系列的列表，按机器、名称、编号和结论筛选，排序和打开，更改状态，右键菜单，手机。"},
+        minutes=5,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

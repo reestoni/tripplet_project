@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>All Experiments</title>
+<!-- TrippleT tutorial "All Experiments" (area "tripplet", group Experimente, web only). Engine tutorial.js + tutorial.css, texts in
+     tt_all_experiments_texts.js ("app" = labels of the web app from frontend/src/texts.ts). Filters/sort/status as
+     frontend/src/pages/AllExperiments.tsx, status rules as db/backlog_moves.py (demo user = access level 2). Invented demo series.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.ae-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#fff;border-bottom:1px solid var(--m-line);border-radius:6px 6px 0 0}
+.ae-top h3{margin:0;font-size:15px}
+.ae-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#fff}
+.chip{border:1px solid var(--m-line);border-radius:12px;padding:2px 9px;font-size:11px;cursor:pointer;background:#fff}
+.chip.on{background:var(--m-accent);color:#fff;border-color:var(--m-accent)}
+.ae-in{font:inherit;font-size:11px;padding:3px 6px;border:1px solid var(--m-line);border-radius:4px;width:150px}
+.ae-sel{font:inherit;font-size:11px;padding:2px 4px;border:1px solid var(--m-line);border-radius:4px}
+.ae-wrap{padding:0 10px 10px;background:#fff;border-radius:0 0 6px 6px;overflow:auto;max-height:330px}
+table.ae th{cursor:pointer;user-select:none}
+table.ae th,table.ae td{text-align:left!important}
+table.ae td:first-child{background:#fff!important;font-weight:400!important;color:inherit!important}
+table.ae tbody tr{cursor:default}
+table.ae tbody tr:hover td{background:#F2F8FF!important}
+table.ae tbody tr.sel td{background:#E3EEFA!important}
+.ae-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.ae-cards .m-card{margin:6px;padding:6px 8px}
+</style>
+<script src="tt_all_experiments_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+const OC={achieved:'#2e9e4f',partly:'#e0a800',not_achieved:'#d64545',open:'#8a94a0'};
+function rows(a){const you=a.T.ui.you;return [
+  ['DEMO-0110','Demo series A','Demo DTY 1','2026-11-24',you,2,1,1,0,1,null,''],
+  ['DEMO-0110','Demo series B','Demo DTY 1','2026-11-24',you,3,0,1,1,1,null,''],
+  ['DEMO-0109','Demo knot test','Demo DTY 2','2026-11-18','Kim Demo',3,1,0,0,2,'achieved','Demo: stable knots'],
+  ['DEMO-0108','Demo ATY trial','Demo ATY 1','2026-11-10','Kim Demo',4,0,0,1,0,'partly','Demo: half of the targets'],
+  ['DEMO-0107','Demo pressure scan','Demo DTY 2','2026-10-30',you,5,1,1,0,1,'not_achieved','Demo: too many open spots'],
+  ['DEMO-0106','Demo series C','Demo DTY 1','2026-10-21','Kim Demo',5,0,0,0,0,'achieved','Demo: released'],
+  ['DEMO-0105','Demo yarn compare','Demo ATY 1','2026-10-02',you,1,0,0,0,0,null,''],
+  ['DEMO-0104','Demo jet B test','Demo DTY 1','2026-09-15','Kim Demo',5,1,1,1,1,'open','Demo: open questions']]
+  .map(r=>({x:r[0],n:r[1],m:r[2],d:r[3],o:r[4],s:r[5],am:r[6],er:r[7],nt:r[8],re:r[9],oc:r[10],sm:r[11]}))}
+const COLS=['experiment_id','series_name','machine','creation_date','owner','status_id','has_attach','experiment_request_id','has_notes','reports','outcome','summary'];
+const FIELD={experiment_id:'x',series_name:'n',machine:'m',creation_date:'d',owner:'o',status_id:'s',outcome:'oc'};
+/* the list: machine chips, filters, sortable table; o.onStatus / o.onRow for the scenes */
+function list(a,o={}){
+  const E=a.el,w=E('div','m-win m-pos'),top=E('div','ae-top'),title=E('h3',null,a.app('exp.title')),cnt=E('span','m-hint');top.append(title,cnt);w.append(top);
+  const bar=E('div','ae-bar'),chips=E('span');chips.style.cssText='display:inline-flex;gap:4px;flex-wrap:wrap';
+  const st={machine:'All',sf:'',ef:'',cf:'',sort:'experiment_id',asc:false,data:rows(a),sel:null};
+  ['All','Demo DTY 1','Demo DTY 2','Demo ATY 1'].forEach(m=>{const c=E('span','chip'+(m==='All'?' on':''),m==='All'?a.app('exp.all'):m);c.dataset.m=m;
+    c.addEventListener('click',e=>{e.stopPropagation();st.machine=m;[...chips.children].forEach(x=>x.classList.toggle('on',x===c));render()});chips.append(c)});
+  const sf=E('input','ae-in'),ef=E('input','ae-in');sf.placeholder=a.app('exp.filterSeries');ef.placeholder=a.app('exp.filterExp');ef.style.width='120px';
+  [sf,ef].forEach(i=>{i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('input',()=>{st.sf=sf.value.trim().toLowerCase();st.ef=ef.value.trim().toLowerCase();render()})});
+  const cf=E('select','ae-sel');[['',a.app('cc.filterAll')],['any',a.app('cc.filterAny')],['none',a.app('cc.filterNone')],...['achieved','partly','not_achieved','open'].map(k=>[k,a.app('cc.o.'+k)])]
+    .forEach(([v,l])=>cf.append(Object.assign(E('option',null,l),{value:v})));cf.addEventListener('click',e=>e.stopPropagation());cf.addEventListener('change',()=>{st.cf=cf.value;render()});
+  bar.append(chips,sf,ef,cf);w.append(bar);
+  const wrap=E('div','ae-wrap'),t=E('table','m-t ae'),th=E('thead'),hr=E('tr'),heads={};
+  COLS.forEach(k=>{const h=E('th',null,a.app('exp.col.'+k));if(k.startsWith('has_')||k==='experiment_request_id'||k==='reports')h.title=a.app('exp.tip.'+k);
+    if(FIELD[k])h.addEventListener('click',e=>{e.stopPropagation();st.asc=st.sort===k?!st.asc:true;st.sort=k;render();if(o.onSort)o.onSort(k)});heads[k]=h;hr.append(h)});
+  th.append(hr);t.append(th);const tb=E('tbody');t.append(tb);wrap.append(t);w.append(wrap);
+  function shown(){const keep=r=>!st.cf||(st.cf==='any'?!!r.oc:st.cf==='none'?!r.oc:r.oc===st.cf);
+    const l=st.data.filter(r=>(st.machine==='All'||r.m===st.machine)&&(!st.sf||r.n.toLowerCase().includes(st.sf))&&(!st.ef||r.x.toLowerCase().includes(st.ef))&&keep(r));
+    const f=FIELD[st.sort],dir=st.asc?1:-1;return l.sort((p,q)=>String(p[f]??'').localeCompare(String(q[f]??''),undefined,{numeric:true})*dir)}
+  function render(){const l=shown();tb.innerHTML='';cnt.textContent=a.app('exp.count',{shown:l.length,total:st.data.filter(r=>st.machine==='All'||r.m===st.machine).length});
+    Object.entries(heads).forEach(([k,h])=>h.textContent=a.app('exp.col.'+k)+(st.sort===k?(st.asc?' ▲':' ▼'):''));
+    l.forEach(r=>{const tr=E('tr',st.sel===r?'sel':'');tr.title=a.app('exp.openTip');
+      const sel=E('select','ae-sel');[1,2,3,4,5].forEach(s=>sel.append(Object.assign(E('option',null,a.app('status.'+s)),{value:s,selected:s===r.s})));
+      sel.addEventListener('click',e=>e.stopPropagation());sel.addEventListener('change',()=>{const to=+sel.value;sel.value=r.s;if(o.onStatus)o.onStatus(r,to,render);else a.now(a.T.ui.nowStatusHere)});
+      const ic=(v,s)=>E('td',null,v?s:'');const dot=E('td');if(r.oc){const d=E('span','ae-dot');d.style.background=OC[r.oc];dot.append(d,a.app('cc.o.'+r.oc))}
+      const stc=E('td');stc.append(sel);
+      tr.append(E('td',null,r.x),E('td',null,r.n),E('td',null,r.m),E('td',null,r.d),E('td',null,r.o),stc,ic(r.am,'📎'),ic(r.er,'ER'),ic(r.nt,'📝'),ic(r.re,'📊'),dot,E('td','m-hint',r.sm));
+      tr.addEventListener('click',e=>{e.stopPropagation();st.sel=r;[...tb.children].forEach(x=>x.classList.toggle('sel',x===tr))});
+      tr.addEventListener('dblclick',e=>{e.stopPropagation();a.now(a.fmt(e.ctrlKey?a.T.ui.nowOpenTab:a.T.ui.nowOpen,{n:r.n}))});
+      tr.addEventListener('auxclick',e=>{if(e.button===1){e.preventDefault();a.now(a.fmt(a.T.ui.nowOpenTab,{n:r.n}))}});
+      if(o.onRow)o.onRow(tr,r);tb.append(tr)})}
+  render();return {w,top,cnt,chips,sf,ef,cf,heads,tb,st,render};
+}
+/* 1 Overview */
+function sOverview(a){const L=list(a);a.mock.append(L.w);
+  a.spot(L.chips,'chips',1);a.spot(L.sf,'filters',2);a.spot(L.cf,'concl',3);a.spot(L.cnt,'count',4);a.spot(L.heads.status_id,'status',5);
+  a.spot(L.heads.has_attach,'icons',6);a.spot(L.heads.outcome,'outcome',7);}
+/* 2 Find (interactive) */
+function sFind(a){const L=list(a);a.mock.append(L.w);L.sf.value='demo';L.st.sf='demo';L.render();a.now(a.T.ui.nowFind);
+  a.spot(L.sf,'series');a.spot(L.ef,'exp');a.spot(L.chips,'chips');a.spot(L.cf,'concl');}
+/* 3 Sort and open */
+function sSort(a){const L=list(a,{onSort:k=>a.now(a.fmt(a.T.ui.nowSort,{col:a.app('exp.col.'+k)}))});a.mock.append(L.w);
+  a.spot(L.heads.experiment_id,'sort');a.spot(L.heads.experiment_request_id,'er');a.spot(L.heads.reports,'re');a.spot(L.heads.has_notes,'nt');a.now(a.T.ui.nowSortStart);}
+/* 4 Status (interactive, Backlog rules) */
+function sStatus(a){const E=a.el,ui=a.T.ui;
+  const L=list(a,{onStatus:(r,to,render)=>{const from=r.s;let why=null;
+    if(to===from)return;
+    if(to===4||from===4){if(!(from===4&&to===5))why='ruleClean'}
+    else if(to===5||from===5)why='ruleArchive';
+    else if(from!==1&&r.o!==ui.you)why='ruleOwner';
+    if(why){a.now(ui[why]);return}
+    const go=()=>{if(from===1)r.o=ui.you;r.s=to;render();a.now(a.fmt(ui.nowMoved,{n:r.n,to:a.app('status.'+to)}))};
+    if(to===5&&!r.oc){const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('bl.many.title')),E('div',null,a.app('cc.archiveQ')));
+      const rw=E('div','m-row'),c=E('span','m-btn',a.app('bl.machine.cancel')),y=E('span','m-btn green',a.app('bl.machine.ok'));rw.append(c,y);bx.append(rw);dl.append(bx);L.w.append(dl);
+      c.onclick=e=>{e.stopPropagation();dl.remove()};y.onclick=e=>{e.stopPropagation();dl.remove();go()};return}
+    go()}});
+  a.mock.append(L.w);a.spot(L.heads.status_id,'status');a.now(ui.nowStatus);}
+/* 5 Right-click */
+function sMenu(a){const E=a.el;let menu=null;const close=()=>{if(menu){menu.remove();menu=null}};
+  const L=list(a,{onRow:(tr)=>tr.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();close();menu=E('div','m-menu');
+    [['sa.open','m_open'],['sa.openTab','m_tab'],['sa.openWindow','m_win'],['lk.copyMenu','m_link'],null,['sa.prio','m_prio'],['sa.status','m_status'],['sa.rename','m_rename'],
+     ['sa.copySeries','m_copy'],null,['sa.machine','m_machine'],['sa.yarn','m_yarn'],['sa.delete','m_delete']].forEach(it=>{if(!it){menu.append(E('hr'));return}
+      const d=E('div',null,a.app(it[0]));a.spot(d,it[1]);menu.append(d)});
+    const r=L.w.getBoundingClientRect();menu.style.left=Math.min(e.clientX-r.left,r.width-250)+'px';menu.style.top=Math.min(e.clientY-r.top,r.height-300)+'px';L.w.append(menu);a.now(a.T.ui.nowMenu)})});
+  a.mock.append(L.w);L.w.addEventListener('click',close);a.now(a.T.ui.nowRight);}
+/* 6 Phone */
+function sPhone(a){const E=a.el,ph=E('div','m-phone');ph.append(E('div','m-topbar','☰ '+a.app('exp.title')));
+  const bar=E('div','ae-bar'),q=E('input','ae-in');q.placeholder=a.app('exp.filterBoth');q.style.width='120px';const fb=E('span','m-btn',a.app('exp.filters')+' ▾');bar.append(q,fb);ph.append(bar);
+  const cards=E('div','ae-cards');rows(a).slice(0,3).forEach(r=>{const c=E('div','m-card');c.append(E('div','m-ct',r.n),E('div','m-hint',[r.x,r.m,a.app('status.'+r.s)].join(' • ')));cards.append(c)});
+  ph.append(cards);const more=E('span','m-btn',a.app('adm.more',{n:100}));more.style.margin='0 6px';ph.append(more);a.mock.append(ph);
+  a.spot(q,'p_search',1);a.spot(fb,'p_filter',2);a.spot(cards,'p_cards',3);a.spot(more,'p_more',4);
+  a.appButton('▶ All Experiments','/experiments');}
+TUT.start({scenes:[sOverview,sFind,sSort,sStatus,sMenu,sPhone]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
