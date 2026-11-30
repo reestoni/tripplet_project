@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Show Experiment</title>
+<!-- TrippleT tutorial (Knowledge Base, category "tripplet", web app only - Module.web_only).
+     Engine tutorial.js + tutorial.css, texts in tt_show_experiment_texts.js (de/en/es/zh; "app" = the labels of the
+     web app, copied from frontend/src/texts.ts - keep them in step). The screen is a MOCK with invented demo values
+     (no real series, jets or settings). window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based like the other modules: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<script src="tt_show_experiment_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* ---------- demo data (invented) ---------- */
+const TR=['V001','V002','V003','V004'];
+const MACHINE=[
+  ['Jet',['Demo jet A','Demo jet A','Demo jet B','Demo jet B']],
+  ['Air Pressure (bar)',['4.0','4.5','5.0','5.5']],
+  ['Speed (m/min)',['800','800','800','800']],
+  ['Overfeed (%)',['3.0','3.0','3.5','3.5']],
+];
+const TITER=[
+  ['Titer (dtex)',['167','169','177','168'],['','','red','']],
+  ['CV (%)',['1.2','1.4','1.3','1.1']],
+  ['Tenacity (cN/dtex)',['3.9','3.8','3.5','3.8'],['','','orange','']],
+];
+const ITEMAT=[['FP/m',['85','92','101','110']],['Stability (%)',['78','81','84','80']]];
+
+/* ---------- mock builders ---------- */
+function win(a,o={}){
+  const E=a.el,w=E('div','m-win m-pos');
+  const head=E('div','m-head');const left=E('div');
+  left.append(E('div','m-title','DEMO-0001 – Demo series'));
+  const facts=E('div','m-facts');
+  [['se.machine','Demo DTY 1'],['se.status',a.app('status.2')],['se.owner','Demo'],['se.created','2026-11-30 08:15'],['se.trials','4']]
+    .forEach(([k,v])=>{const s=E('span');s.append(E('b',null,a.app(k)+':'),' '+v);facts.append(s)});
+  left.append(facts);head.append(left);
+  const act=E('div','m-actions');
+  const btn=(txt,cls,spot)=>{const b=E('span',cls||'m-btn',txt);if(spot&&o.spots)a.spot(b,spot);act.append(b);return b};
+  btn(a.app('tl.pdfImport'),null,'b_pdf');btn(a.app('ms.btn'),null,'b_measure');act.append(E('span','m-sep'));
+  btn('🖼 '+a.app('cv.seriesBoards'),null,'b_board');btn('🔗 '+a.app('lk.link'),null,'b_link');
+  btn('📊','m-ico','b_report').title=a.app('rep.open');btn('↻','m-ico','b_refresh').title=a.app('se.refreshTip');btn('?','m-ico');
+  head.append(act);w.append(head);
+  const tabs=E('div','m-tabs'),tabEls={};
+  const TABS=[['machine',a.app('tab.machine')],['titer',a.app('tab.titer')],['stat',a.app('tab.stat')],['itemat',a.app('tab.itemat')],
+    ['rd',a.app('tab.rd')],['yarnscope','YarnScope'],['notes',a.app('nt.tab')],['conclusion',a.app('cc.tab')]];
+  TABS.forEach(([k,l])=>{const t=E('span','m-tab'+(k===(o.tab||'machine')?' on':''),l);
+    if(k==='titer')t.append(E('span','m-dot flag'));if(k==='notes')t.append(E('span','m-count','1'));
+    tabEls[k]=t;tabs.append(t)});
+  w.append(tabs);
+  const body=E('div','m-body');w.append(body);
+  const tools=E('div','m-bar');
+  const tb=(txt,cls,spot,tip)=>{const b=E('span',cls||'m-btn',txt);if(tip)b.title=tip;if(spot&&o.spots)a.spot(b,spot);tools.append(b);return b};
+  tb('🏷','m-ico');tb('+T','m-ico','b_addtrials',a.app('tl.addTrials'));tb('+ Ref','m-btn ref','b_ref');
+  tb(a.app('tl.cmpShort'),'m-btn ref','b_cmp');tb(a.app('tl.copyShort'),null,'b_copy');tb(a.app('tl.yarns'),null,'b_yarns');
+  return {w,head,left,act,tabs,tabEls,body,tools};
+}
+function table(a,rows,o={}){
+  const E=a.el,t=E('table','m-t'),th=E('thead'),hr=E('tr');hr.append(E('th',null,''));const heads=[];
+  TR.forEach((x,i)=>{const h=E('th',i===0&&o.ref!==false?'ref':'',x);if(o.retest===i)h.append(E('span','m-retest','🏳'));hr.append(h);heads.push(h)});
+  th.append(hr);t.append(th);const tb=E('tbody'),cells=[],labels=[];
+  rows.forEach(([l,vals,cls])=>{const tr=E('tr'),lab=E('td',null,l);tr.append(lab);labels.push(lab);const rc=[];
+    vals.forEach((v,i)=>{const c=E('td',[(i===0&&o.ref!==false)?'ref':'',cls&&cls[i]||''].join(' ').trim(),v);tr.append(c);rc.push(c)});
+    tb.append(tr);cells.push(rc)});
+  t.append(tb);return {t,heads,cells,labels};
+}
+function editBar(a,saveLabel){
+  const E=a.el,bar=E('div','m-edit'),hint=E('span','m-hint',a.app('ed.hint')),r=E('span','m-actions');
+  const undo=E('span','m-btn off','↶ '+a.app('ed.undo')),save=E('span','m-btn green off',saveLabel||a.app('ed.save',{n:0}));
+  r.append(undo,save);bar.append(hint,r);return {bar,hint,undo,save};
+}
+
+/* ---------- 1 Overview ---------- */
+function sOverview(a){
+  const W=win(a);a.mock.append(W.w);
+  const m=table(a,MACHINE);W.body.append(W.tools,m.t);
+  const eb=editBar(a);W.body.append(eb.bar);
+  a.spot(W.left,'head',1);a.spot(W.act,'actions',2);a.spot(W.tabs,'tabs',3);a.spot(W.tools,'tools',4);
+  a.spot(m.heads[1],'trials',5);a.spot(m.labels[0],'rows',6);a.spot(eb.save,'save',7);
+}
+/* ---------- 2 Open ---------- */
+function sOpen(a){
+  const E=a.el,cards=E('div','m-cards');a.mock.append(cards);
+  const card=(title,spot,inner)=>{const c=E('div','m-card');c.append(E('div','m-ct',title));inner(c);a.spot(c,spot);cards.append(c)};
+  card('Backlog','backlog',c=>{const k=E('div','m-kanban');['Backlog',a.app('status.2'),'Done'].forEach((h,i)=>{const col=E('div','m-col');col.append(E('i',null,h));
+    if(i===1)col.append(E('div','m-bcard','DEMO-0001'));k.append(col)});c.append(k)});
+  card('All Experiments','all',c=>{const t=E('table','m-t');t.innerHTML='<tbody><tr><td>DEMO-0001</td><td>Demo series</td></tr><tr><td>DEMO-0002</td><td>…</td></tr></tbody>';c.append(t)});
+  card('🔍','search',c=>{const k=E('div');k.append(E('span','m-key','Ctrl'),' + ',E('span','m-key','F'));c.append(k)});
+  card('🕘','recent',c=>{c.append(E('div',null,'DEMO-0001 · DEMO-0002 · …'))});
+  card('🔗 '+a.app('lk.link'),'link',c=>{c.append(E('div','m-hint','…/series/1234?tab=titer'))});
+  a.appButton('▶ Backlog','/backlog');a.appButton('▶ All Experiments','/experiments');
+}
+/* ---------- 3 Tabs ---------- */
+function sTabs(a){
+  const E=a.el;let cur='machine';const W=win(a,{tab:cur});a.mock.append(W.w);
+  function show(k){cur=k;Object.entries(W.tabEls).forEach(([x,t])=>t.classList.toggle('on',x===k));W.body.innerHTML='';
+    if(k==='machine'){const bar=E('div','m-bar');bar.append(E('span','m-label',a.app('md.show')));
+      const seg=E('span','m-seg');[a.app('md.single'),a.app('md.compact'),a.app('md.groups')].forEach((l,i)=>seg.append(E('span',i===0?'on':'',l)));
+      bar.append(seg);a.spot(seg,'views');const sch=E('span','m-btn',a.app('md.schema'));bar.append(sch);a.spot(sch,'schema');
+      W.body.append(bar,table(a,MACHINE).t)}
+    else if(k==='titer')W.body.append(table(a,TITER).t);
+    else if(k==='stat')W.body.append(table(a,[['Elongation (%)',['24','23','25','24']],['Max force (cN)',['650','640','610','655']]]).t);
+    else if(k==='itemat')W.body.append(table(a,ITEMAT).t);
+    else if(k==='rd')W.body.append(table(a,[['R&D note field',['A','A','B','B']],['Demo value',['1','2','3','4']]],{ref:false}).t);
+    else if(k==='yarnscope'){const p=E('div','m-plot');p.innerHTML='<svg viewBox="0 0 400 140" width="100%" height="140" preserveAspectRatio="none"><polyline fill="none" stroke="#2F6FB3" stroke-width="2" points="'+
+      Array.from({length:80},(_,i)=>`${i*5},${70+Math.sin(i*.9)*30*(i%7?1:.3)}`).join(' ')+'"/></svg>';W.body.append(p)}
+    else if(k==='notes'){const t=E('table','m-t');t.innerHTML='<thead><tr><th>V</th><th style="text-align:left">…</th></tr></thead><tbody><tr><td>V003</td><td style="text-align:left">Demo note</td></tr></tbody>';
+      W.body.append(t,E('div','m-text','…'))}
+    else if(k==='conclusion'){W.body.append(E('div','m-text','✅ / ◐ / ✖ · …'))}
+  }
+  Object.entries(W.tabEls).forEach(([k,t])=>{a.spot(t,'tab_'+k);t.addEventListener('click',()=>{show(k);a.explain('tab_'+k)})});
+  show(cur);
+}
+/* ---------- 4 Read ---------- */
+function sRead(a){
+  const E=a.el,W=win(a,{tab:'titer'});a.mock.append(W.w);
+  const ban=E('div','m-banner','🏳 '+a.app('se.retestBanner')+' — V004: "Demo"');W.body.append(ban);
+  const m=table(a,TITER.concat(ITEMAT),{retest:3});W.body.append(m.t);
+  m.cells[4][1].classList.add('has-note');
+  a.spot(m.heads[0],'ref');a.spot(m.cells[0][2],'red');a.spot(m.cells[2][2],'orange');a.spot(m.cells[4][1],'note');
+  a.spot(ban,'retest');a.spot(W.tabEls.titer,'flag');
+}
+/* ---------- 5 Edit (interactive demo) ---------- */
+function sEdit(a){
+  const E=a.el,W=win(a,{tab:'machine'});a.mock.append(W.w);
+  const rows=MACHINE.map(r=>[r[0],r[1].slice()]);const m=table(a,rows);W.body.append(m.t);
+  const eb=editBar(a);W.body.append(eb.bar);const msg=E('div','m-msg');W.body.append(msg);
+  a.spot(eb.hint,'hint');a.spot(eb.save,'savebtn');a.spot(eb.undo,'undo');
+  const orig=rows.map(r=>r[1].slice());let dirty=new Map(),hist=[],cur=null,input=null;
+  const LIMIT={1:[2,8],2:[300,1500],3:[0,10]};          // row -> usual range (demo)
+  function paint(){m.cells.forEach((rc,r)=>rc.forEach((c,i)=>{if(input&&input.r===r&&input.i===i)return;
+      c.textContent=rows[r][1][i];c.classList.toggle('dirty',dirty.has(r+':'+i));c.classList.toggle('cur',!!cur&&cur[0]===r&&cur[1]===i)}));
+    eb.save.textContent=a.app('ed.save',{n:dirty.size});eb.save.classList.toggle('off',!dirty.size);eb.undo.classList.toggle('off',!hist.length);
+    const d=W.tabEls.machine.querySelector('.dirty');if(dirty.size&&!d){const s=E('span','m-dot dirty');s.title=a.app('ed.unsavedTab');a.spot(s,'dirtytab');W.tabEls.machine.append(s)}else if(!dirty.size&&d)d.remove()}
+  function startEdit(r,i,first){const c=m.cells[r][i];input={r,i};c.textContent='';const f=E('input');f.value=first??rows[r][1][i];c.append(f);f.focus();
+    if(first==null)f.select();
+    f.onkeydown=e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();commit(f.value)}else if(e.key==='Escape'){e.preventDefault();input=null;paint();a.now(T('nowCancel'))}e.stopPropagation()};
+    f.onblur=()=>{if(input)commit(f.value)};a.now(T('nowTyping'))}
+  function commit(v){const {r,i}=input;input=null;v=v.trim();
+    if(v!==rows[r][1][i]){hist.push([r,i,rows[r][1][i]]);rows[r][1][i]=v;const k=r+':'+i;if(v===orig[r][i])dirty.delete(k);else dirty.set(k,1);a.now(T('nowDirty'))}
+    paint()}
+  const T=k=>a.T.ui[k];
+  m.cells.forEach((rc,r)=>rc.forEach((c,i)=>{c.style.cursor='cell';
+    c.addEventListener('click',e=>{e.stopPropagation();if(input&&input.r===r&&input.i===i)return;cur=[r,i];paint();a.now(T('nowSelected'))});
+    c.addEventListener('dblclick',e=>{e.stopPropagation();cur=[r,i];startEdit(r,i)})}));
+  function undo(){const h=hist.pop();if(!h)return;const [r,i,v]=h;rows[r][1][i]=v;const k=r+':'+i;if(v===orig[r][i])dirty.delete(k);else dirty.set(k,1);paint();a.now(T('nowUndo'))}
+  function save(force){if(!dirty.size)return;
+    const odd=[...dirty.keys()].map(k=>k.split(':').map(Number)).filter(([r,i])=>{const L=LIMIT[r],x=parseFloat(rows[r][1][i]);return L&&!(x>=L[0]&&x<=L[1])});
+    if(odd.length&&!force){const dlg=E('div','m-dialog'),box=E('div','m-dbox');box.append(E('h4',null,a.app('ed.unusualTitle')),E('div',null,a.app('ed.unusualText')));
+      const ul=E('ul');odd.forEach(([r,i])=>ul.append(E('li',null,`${rows[r][0]} · ${TR[i]}: ${rows[r][1][i]}`)));box.append(ul);
+      const row=E('div','m-row'),back=E('span','m-btn',a.app('ed.goBack')),go=E('span','m-btn green',a.app('ed.saveAnyway'));
+      back.onclick=e=>{e.stopPropagation();dlg.remove();a.now(T('nowBack'))};go.onclick=e=>{e.stopPropagation();dlg.remove();save(true)};
+      row.append(back,go);box.append(row);dlg.append(box);W.w.append(dlg);a.now(T('nowUnusual'));return}
+    rows.forEach((r,ri)=>orig[ri]=r[1].slice());dirty.clear();hist=[];paint();msg.textContent=a.app('ed.saved');a.now(T('nowSaved'));setTimeout(()=>msg.textContent='',2500)}
+  eb.undo.addEventListener('click',e=>{e.stopPropagation();undo()});
+  eb.save.addEventListener('click',e=>{e.stopPropagation();save(false)});
+  a.keys(e=>{if(input)return false;const k=e.key.toLowerCase();
+    if((e.ctrlKey||e.metaKey)&&k==='s'){e.preventDefault();save(false);return true}
+    if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo();return true}
+    if(cur&&(e.key==='Enter'||e.key==='F2')){e.preventDefault();startEdit(cur[0],cur[1]);return true}
+    if(cur&&e.key.length===1&&/[0-9.,\-a-zA-Z]/.test(e.key)&&!e.ctrlKey&&!e.metaKey){e.preventDefault();startEdit(cur[0],cur[1],e.key);return true}
+    if(cur&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();
+      const [r,i]=cur;cur=[Math.max(0,Math.min(rows.length-1,r+(e.key==='ArrowDown')-(e.key==='ArrowUp'))),Math.max(0,Math.min(3,i+(e.key==='ArrowRight')-(e.key==='ArrowLeft')))];paint();return true}
+    return false});
+  cur=[1,1];paint();a.now(T('nowStart'));
+}
+/* ---------- 6 Right-click & tools ---------- */
+function sMore(a){
+  const E=a.el,W=win(a,{tab:'machine',spots:true});a.mock.append(W.w);
+  const m=table(a,MACHINE);W.body.append(W.tools,m.t);
+  let menu=null;const close=()=>{if(menu){menu.remove();menu=null}};
+  function open(e,items){e.preventDefault();e.stopPropagation();close();menu=E('div','m-menu');
+    items.forEach(it=>{if(!it){menu.append(E('hr'));return}const d=E('div',null,it[0]);a.spot(d,it[1]);menu.append(d)});
+    const r=W.w.getBoundingClientRect();menu.style.left=Math.min(e.clientX-r.left,r.width-250)+'px';menu.style.top=(e.clientY-r.top)+'px';W.w.append(menu);a.now(a.T.ui.nowMenu)}
+  const tv={trial:'V002'};
+  m.cells.forEach(rc=>rc.forEach(c=>c.addEventListener('contextmenu',e=>open(e,[[a.app('cm.copy'),'m_copy'],[a.app('cm.clear'),'m_clear'],null,
+    [a.app('cm.fillRow'),'m_fill'],[a.app('cm.addNoteMenu'),'m_note'],[a.app('cm.history'),'m_history']]))));
+  m.heads.forEach((h,i)=>{h.style.cursor='context-menu';h.addEventListener('contextmenu',e=>{const v={trial:TR[i]};open(e,[[a.app('tl.copyMenu'),'t_copy'],[a.app('lk.trial',v),'t_link'],
+    [a.app('tl.openPlayground',v),'t_playground'],[a.app('tl.markRef',v),'t_ref'],null,[a.app('cm.retestMenu',v),'t_retest'],[a.app('cm.deleteTrial',v),'t_delete']])})});
+  document.addEventListener('click',close);
+  a.appButton('▶ Backlog','/backlog');a.appButton('▶ All Experiments','/experiments');
+}
+TUT.start({scenes:[sOverview,sOpen,sTabs,sRead,sEdit,sMore]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>

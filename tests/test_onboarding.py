@@ -124,5 +124,22 @@ def test_start_page_links_every_module():
     linked = set()
     for k in re.findall(r"LINK_KEYS=\[([^\]]*)\]", html):
         linked |= set(re.findall(r"'([a-z_]+)'", k))
-    missing = {m.key for m in cat.MODULES} - linked - {start.key}
+    missing = {m.key for m in cat.MODULES if m.category != "tripplet"} - linked - {start.key}   # tutorials: not on the chain
     assert not missing, f"not on the textile chain start page: {sorted(missing)}"
+
+
+def test_tripplet_tutorials():
+    """Web tutorials (category "tripplet"): engine tutorial.js, web only, ?scene= 1-based, app links only to routes."""
+    tuts = [m for m in cat.MODULES if m.category == "tripplet"]
+    assert tuts
+    for m in tuts:
+        html = open(resource_path(m.file), encoding="utf-8").read()
+        assert m.web_only, m.key
+        assert 'src="tutorial.js"' in html and 'href="tutorial.css"' in html, m.key
+        assert cat.scene_param_base(m.key) == 1, m.key
+        for route in re.findall(r"appButton\([^,]+,'([^']*)'\)", html):
+            assert re.fullmatch(r"/[a-z0-9\-/]*", route), (m.key, route)
+        texts = _texts(m.key)
+        for lang in cat.LANGS:
+            for sc in texts[lang]["scenes"]:
+                assert sc["k"] and sc["title"] and sc["text"] and sc["steps"], (m.key, lang)

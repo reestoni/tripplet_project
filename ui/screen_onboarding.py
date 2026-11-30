@@ -250,7 +250,7 @@ class OnboardingScreen(QWidget):
             self.tree.addTopLevelItem(it)
             self._items[start.key] = it
         for ckey, names in cat.CATEGORIES.items():
-            mods = [m for m in cat.MODULES if m.category == ckey]
+            mods = [m for m in cat.MODULES if m.category == ckey and not m.web_only]   # web tutorials: web only
             if not mods:
                 continue
             area = cat.CATEGORY_AREA.get(ckey)

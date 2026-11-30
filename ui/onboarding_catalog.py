@@ -12,6 +12,9 @@ New module:
      optional quiz: TEXTS[lang].quiz + <script src="quiz.js"> after the main script
   2. add a Module(...) below (title/summary in all LANGS)
   3. run the tests
+TrippleT tutorials (category "tripplet", web app only, Nutzerwunsch 2026-11-30): <key>.html uses
+tutorial.js + tutorial.css (a mock of the web screen, nothing is saved), Module(web_only=True); they are
+not on the textile chain start page.
 """
 from __future__ import annotations
 
@@ -114,6 +117,7 @@ class Module:
     summary: Dict[str, str] = field(default_factory=dict)
     minutes: int = 2
     group: str = ""                # key of GROUPS = sub-folder inside the category ("" = directly)
+    web_only: bool = False         # TrippleT web tutorial (category "tripplet"): hidden in the desktop list
 
     @property
     def file(self) -> str:
@@ -130,6 +134,17 @@ MODULES: List[Module] = [
                  "es": "Inicio: de la fibra al tejido acabado - mapa del proceso con todas las páginas, matriz de fabricantes a lo largo de la cadena, temas abiertos.",
                  "zh": "开始：从纤维到成品面料——包含所有页面的工艺地图、全产业链制造商矩阵、待补充主题。"},
         minutes=3,
+    ),
+    Module(
+        key="tt_show_experiment",
+        category="tripplet",
+        web_only=True,
+        title={"en": "Show Experiment", "de": "Show Experiment", "es": "Show Experiment", "zh": "Show Experiment"},
+        summary={"en": "Tutorial: read a trial series, tabs and colours, enter and save values (practice), right-click menus and tools.",
+                 "de": "Tutorial: eine Versuchsserie lesen, Reiter und Farben, Werte eintragen und speichern (Übung), Rechtsklick-Menüs und Werkzeuge.",
+                 "es": "Tutorial: leer una serie de ensayos, pestañas y colores, introducir y guardar valores (práctica), menús de clic derecho y herramientas.",
+                 "zh": "教程：查看试验系列、标签页和颜色、录入并保存数值（练习）、右键菜单和工具。"},
+        minutes=6,
     ),
     Module(
         key="heberlein_history",
