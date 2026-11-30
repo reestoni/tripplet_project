@@ -185,6 +185,17 @@ MODULES: List[Module] = [
         minutes=5,
     ),
     Module(
+        key="tt_new_experiment",
+        category="tt_experiments",
+        web_only=True,
+        title={"en": "New experiment", "de": "Neues Experiment", "es": "Nuevo experimento", "zh": "新建试验"},
+        summary={"en": "Tutorial: four ways (new experiment, add series, +T, lab machines), tabs General, Material, Jet, Machine and Lab Machines with practice.",
+                 "de": "Tutorial: vier Wege (neues Experiment, Serie hinzufügen, +T, Labormaschinen), Reiter Allgemein, Material, Düse, Maschine und Labormaschinen mit Übungen.",
+                 "es": "Tutorial: cuatro caminos (experimento nuevo, añadir serie, +T, máquinas de laboratorio), pestañas General, Material, Boquilla, Máquina y Laboratorio con práctica.",
+                 "zh": "教程：四种方式（新建试验、添加系列、+T、实验室设备），常规、材料、喷嘴、机器和实验室设备标签页，含练习。"},
+        minutes=6,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

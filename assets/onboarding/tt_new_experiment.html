@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New Experiment</title>
+<!-- TrippleT tutorial "Neues Experiment" (area "tripplet", group Experimente, web only): Create Experiment, Add Trial Series,
+     Add Trials (+T), Add Lab Machines - frontend/src/pages/CreateExperiment.tsx. Engine tutorial.js + tutorial.css, texts in
+     tt_new_experiment_texts.js ("app" = labels of the web app). Invented yarns, jets and machines. window.setLang / window.goScene come
+     from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.ce-head{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid var(--m-line);border-radius:6px 6px 0 0}
+.ce-head b{font-size:15px}
+.ce-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#CBD2D9;margin-left:6px;vertical-align:middle}
+.ce-dot.ok{background:#1D983A}
+.ce-form{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center;font-size:12px;max-width:460px}
+.ce-form select,.ce-form input,.ce-in{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--m-line);border-radius:4px}
+.ce-grid{display:grid;grid-template-columns:220px 1fr;gap:12px}
+.ce-tree{border:1px solid var(--m-line);border-radius:4px;padding:6px;font-size:12px;max-height:230px;overflow:auto}
+.ce-tree .g{font-weight:700;color:#3E4C59;margin-top:4px}
+.ce-tree .y{padding:2px 6px;border-radius:3px;cursor:pointer;display:flex;justify-content:space-between}
+.ce-tree .y.on{background:var(--m-accent);color:#fff}
+.ce-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.ce-modes td{text-align:left!important;white-space:normal!important}
+.ce-cnt{font-weight:700;color:var(--m-accent)}
+.ce-trials label{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--m-line);border-radius:4px;padding:2px 6px;margin:2px;font-size:12px}
+</style>
+<script src="tt_new_experiment_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+const TABS=['general','material','jet','machine','lab'];
+/* window with title, Save and the five tabs; done = tabs with a green dot */
+function shell(a,title,cur,done){const E=a.el,w=E('div','m-win m-pos'),h=E('div','ce-head');h.append(E('b',null,title));const save=E('span','m-btn green',a.app('ce.save'));h.append(save);w.append(h);
+  const tabs=E('div','m-tabs'),te={};TABS.forEach(k=>{const t=E('span','m-tab'+(k===cur?' on':''),a.app('ce.tab.'+k));const d=E('span','ce-dot'+(done.includes(k)?' ok':''));t.append(d);te[k]=t;tabs.append(t)});
+  w.append(tabs);const body=E('div','m-body');w.append(body);a.mock.append(w);
+  return {w,h,save,tabs,te,body,setDone:(k,ok)=>te[k].querySelector('.ce-dot').classList.toggle('ok',ok)}}
+const sel=(a,opts,ph)=>{const s=a.el('select');if(ph)s.append(Object.assign(a.el('option',null,ph),{value:''}));opts.forEach(o=>s.append(Object.assign(a.el('option',null,o),{value:o})));s.addEventListener('click',e=>e.stopPropagation());return s};
+const inp=(a,v,w)=>{const i=a.el('input','ce-in');i.value=v||'';if(w)i.style.width=w;i.addEventListener('click',e=>e.stopPropagation());return i};
+
+/* 1 Four ways */
+function sModes(a){const E=a.el,ui=a.T.ui,t=E('table','m-t ce-modes'),th=E('thead'),hr=E('tr');ui.modesHead.forEach(x=>hr.append(E('th',null,x)));th.append(hr);t.append(th);
+  const tb=E('tbody');[['ce.title.create','nav./experiments/new','m_create'],['ce.title.addseries','nav./series/new','m_series'],['ce.title.addtrials','tl.addTrials','m_trials'],['ce.title.addlab','nav./lab-machines/new','m_lab']]
+    .forEach(([k,v,s],i)=>{const tr=E('tr');tr.append(E('td',null,a.app(k)),E('td',null,ui.modesVia[i]),E('td',null,ui.modesWhat[i]));tb.append(tr);a.spot(tr,s,i+1)});
+  t.append(tb);a.mock.append(t);const n=E('div','m-banner');n.style.marginTop='12px';n.textContent=ui.platesNote;a.mock.append(n);a.spot(n,'trialsrule');
+  a.appButton('▶ '+a.app('ce.title.create'),'/experiments/new');a.appButton('▶ '+a.app('ce.title.addseries'),'/series/new');a.appButton('▶ '+a.app('ce.title.addlab'),'/lab-machines/new');}
+/* 2 General (interactive) */
+function sGeneral(a){const E=a.el,ui=a.T.ui,S=shell(a,a.app('ce.title.create'),'general',[]);const f=E('div','ce-form');
+  const pg=sel(a,['73 · Demo DTY','74 · Demo ATY'],'—'),ot=sel(a,['035 · Demo trial','036 · Demo customer'],'—'),num=E('span','m-hint',a.app('ce.numberAuto'));
+  const rq=sel(a,['DEMO request 12'],a.app('ce.requestNone')),pj=sel(a,['Demo project'],'—'),nm=inp(a,'','220px'),st=sel(a,[a.app('status.1'),a.app('status.2')]),pr=inp(a,'','60px');
+  [['ce.pg',pg],['ce.ot',ot],['ce.number',num],['ce.request',rq],['ce.project',pj],['ce.seriesName',nm],['ce.backlogStatus',st],['ce.prio',pr]].forEach(([k,el])=>{const l=E('span',null,a.app(k));f.append(l,el)});
+  S.body.append(f);
+  function upd(){const ok=!!(pg.value&&ot.value&&nm.value.trim());S.setDone('general',ok);if(ok)a.now(ui.nowGeneralOk)}
+  [pg,ot,nm].forEach(x=>x.addEventListener('input',upd));[pg,ot].forEach(x=>x.addEventListener('change',upd));
+  rq.addEventListener('change',()=>{if(rq.value){pj.value='Demo project';pj.disabled=true;nm.value=nm.value||'Demo knot study';upd();a.now(ui.nowRequest)}else{pj.disabled=false}});
+  a.spot(S.tabs,'tabs',1);a.spot(f.children[1],'pgot',2);a.spot(num,'number',3);a.spot(rq,'request',4);a.spot(nm,'name',5);a.spot(S.save,'save',6);a.now(ui.nowGeneral);}
+/* 3 Material (interactive) */
+const YARNS=[['PES',[['PES 167f48 Demo',2],['PES 78f68 Demo',0]]],['PA',[['PA 44f34 Demo',1],['PA 78f68 Demo',0]]]];
+function sMaterial(a){const E=a.el,ui=a.T.ui,S=shell(a,a.app('ce.title.create'),'material',['general']);const g=E('div','ce-grid');let cur=null;
+  const left=E('div'),q=inp(a,'','100%');q.placeholder=a.app('ce.searchMaterial');const tree=E('div','ce-tree');left.append(q,tree);
+  function drawTree(){tree.innerHTML='';const s=q.value.trim().toLowerCase();YARNS.forEach(([grp,ys])=>{const vis=ys.filter(y=>!s||y[0].toLowerCase().includes(s));if(!vis.length)return;tree.append(E('div','g',grp));
+    vis.forEach(([n,st])=>{const r=E('div','y'+(cur===n?' on':''));r.append(E('span',null,n));const sp=E('span',null,st?'🟢':'⊘');sp.title=a.app(st?'ce.inStockClick':'ce.notInStock');r.append(sp);
+      r.addEventListener('click',e=>{e.stopPropagation();cur=n;drawTree();a.now(a.fmt(ui.nowYarn,{y:n}))});tree.append(r)})})}
+  q.addEventListener('input',drawTree);drawTree();
+  const right=E('div'),row=E('div','ce-row'),ends=inp(a,'1','40px'),use=sel(a,['Core','Effect'],'—'),add=E('span','m-btn green','+ '+a.app('ce.addYarn')),tr=E('span','m-btn','+ '+a.app('ce.trialPly'));
+  row.append(a.app('ce.ends'),ends,a.app('ce.yarnUse'),use,add,tr);const t=E('table','m-t'),tb=E('tbody');t.innerHTML=`<thead><tr><th>${a.app('ce.material')}</th><th>Ply</th><th>${a.app('ce.yarnUse')}</th><th>${a.app('ce.spool')}</th></tr></thead>`;t.append(tb);right.append(row,t);
+  let n=0;add.addEventListener('click',e=>{e.stopPropagation();if(!cur){a.now(ui.nowPickYarn);return}n++;const r=E('tr');r.append(E('td',null,cur+(+ends.value>1?` ×${ends.value}`:'')),E('td',null,'P'+n),E('td',null,use.value||'–'),E('td',null,'–'));tb.append(r);S.setDone('material',true);a.now(ui.nowPly)});
+  g.append(left,right);S.body.append(g);
+  a.spot(q,'search',1);a.spot(tree,'tree',2);a.spot(ends,'ends',3);a.spot(add,'add',4);a.spot(tr,'trialply',5);a.spot(t,'plies',6);a.now(ui.nowMaterial);}
+/* 4 Jets (interactive) */
+function sJet(a){const E=a.el,ui=a.T.ui,S=shell(a,a.app('ce.title.create'),'jet',['general','material']);
+  const row=E('div','ce-row'),hs=sel(a,['Demo housing H1','Demo housing H2']),jt=sel(a,['Demo jet A','Demo jet B','Demo jet C']),np=inp(a,'2','40px'),pl=inp(a,'1, 2','70px'),pr=inp(a,'4.5','50px'),add=E('span','m-btn green','+ '+a.app('ce.addJet'));
+  row.append(a.app('ce.housing'),hs,a.app('ce.jet'),jt,a.app('ce.nPlates'),np,a.app('ce.plates'),pl,a.app('ce.pressure'),pr,add);
+  np.addEventListener('input',()=>{const k=Math.max(1,Math.min(9,parseInt(np.value)||1));pl.value=Array.from({length:k},(_,i)=>i+1).join(', ')});
+  const t=E('table','m-t'),tb=E('tbody');t.innerHTML=`<thead><tr><th>${a.app('ce.housing')}</th><th>${a.app('ce.jet')}</th><th>${a.app('ce.plates')}</th><th>${a.app('ce.pressure')}</th></tr></thead>`;t.append(tb);
+  const cnt=E('div','ce-row');const c=E('span','ce-cnt','0');cnt.append(a.app('ce.trials')+':',c);const cp=E('span','m-btn',a.app('ce.copySel'));cnt.append(cp);let rows=[],selRow=null;
+  function draw(){tb.innerHTML='';rows.forEach((r,i)=>{const tr=E('tr');tr.style.cursor='pointer';if(selRow===i)tr.style.outline='2px solid var(--m-accent)';
+      r.forEach(x=>tr.append(E('td',null,x)));tr.addEventListener('click',e=>{e.stopPropagation();selRow=i;draw()});tb.append(tr)});
+    c.textContent=rows.reduce((s,r)=>s+r[2].split(',').filter(x=>x.trim()).length,0);S.setDone('jet',rows.length>0)}
+  add.addEventListener('click',e=>{e.stopPropagation();rows.push([hs.value,jt.value,pl.value,pr.value]);draw();a.now(a.fmt(ui.nowJet,{n:c.textContent}))});
+  cp.addEventListener('click',e=>{e.stopPropagation();if(selRow==null){a.now(ui.nowSelRow);return}rows.push(rows[selRow].slice());draw();a.now(a.fmt(ui.nowJet,{n:c.textContent}))});
+  S.body.append(row,t,cnt);a.spot(row,'jetrow',1);a.spot(add,'addjet',2);a.spot(c,'count',3);a.spot(cp,'copysel',4);a.now(ui.nowJetStart);}
+/* 5 Machine + lab, save */
+function sMachine(a){const E=a.el,ui=a.T.ui,S=shell(a,a.app('ce.title.create'),'machine',['general','material','jet']);
+  const r1=E('div','ce-row'),ms=sel(a,['Demo DTY 1','Demo DTY 2','Joker'],'—');r1.append(a.app('ce.machine'),ms);const fields=E('div','ce-form');
+  ms.addEventListener('change',()=>{fields.innerHTML='';if(!ms.value){S.setDone('machine',false);return}[['Speed (m/min)','800'],['Overfeed (%)','3.0'],['Heater 1 (°C)','190']].forEach(([l,v])=>fields.append(E('span',null,l),inp(a,v,'70px')));
+    S.setDone('machine',true);a.now(ms.value==='Joker'?ui.nowJoker:ui.nowMachine)});
+  const r2=E('div','ce-row'),lm=sel(a,['Itemat Lab','Statimat M','Titer'],'—'),ad=sel(a,['0.0','0.3','0.6'],a.app('ce.tension')),la=E('span','m-btn green','+ '+a.app('ce.addLab'));r2.append(a.app('ce.labMachine'),lm,a.app('ce.additional'),ad,la);
+  const lt=E('div','m-hint');la.addEventListener('click',e=>{e.stopPropagation();if(!lm.value)return;lt.textContent=(lt.textContent?lt.textContent+' · ':'')+lm.value+(lm.value==='Itemat Lab'&&ad.value?' '+ad.value:'');S.setDone('lab',true)});
+  S.save.addEventListener('click',e=>{e.stopPropagation();const all=TABS.every(k=>S.te[k].querySelector('.ce-dot.ok'));a.now(all?ui.nowSaved:a.app('ce.fillAll'))});
+  S.body.append(r1,fields,E('hr'),r2,lt);a.spot(ms,'machine',1);a.spot(lm,'lab',2);a.spot(ad,'additional',3);a.spot(S.save,'save',4);a.now(ui.nowMachineStart);}
+/* 6 Extend: add lab machines to trials */
+function sExtend(a){const E=a.el,ui=a.T.ui,S=shell(a,a.app('ce.title.addlab'),'general',[]);
+  const f=E('div','ce-form');f.append(E('span',null,a.app('ce.existingExp')),sel(a,['DEMO-0110']),E('span',null,a.app('ce.existingSeries')),sel(a,['Demo series A']));
+  const box=E('div','ce-trials');const cbs=['V001','V002','V003','V004'].map(v=>{const l=E('label'),c=E('input');c.type='checkbox';c.addEventListener('click',e=>e.stopPropagation());l.append(c,v);box.append(l);return c});
+  const all=E('span','m-btn',a.app('ce.selectAll'));all.addEventListener('click',e=>{e.stopPropagation();cbs.forEach(c=>c.checked=true);a.now(ui.nowAll)});
+  const hint=E('div','m-banner',a.app('ce.addTrialsHint'));hint.style.marginTop='10px';
+  S.body.append(f,E('div','ce-row'),box,all,hint);a.spot(f,'exp',1);a.spot(box,'tick',2);a.spot(hint,'addtrials',3);
+  a.appButton('▶ '+a.app('ce.title.addlab'),'/lab-machines/new');}
+TUT.start({scenes:[sModes,sGeneral,sMaterial,sJet,sMachine,sExtend]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
