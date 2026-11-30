@@ -99,7 +99,7 @@ NOTES_MAX = 4000
 REASON_MAX = 2000
 OVERRIDE_MAX = 8000
 MAX_PER_REQUEST = 60
-NOT_INHERITED = {"Projekt"}          # belongs to the bracket only
+NOT_INHERITED = {"Projekt", "Titel"}  # bracket only (a series request has its own title)
 
 
 class SeriesRequestError(Exception):
