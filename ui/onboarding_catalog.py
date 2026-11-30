@@ -266,6 +266,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_yarnscope_aty",
+        category="tt_lab",
+        web_only=True,
+        title={"en": "YarnScope ATY", "de": "YarnScope ATY", "es": "YarnScope ATY", "zh": "YarnScope ATY"},
+        summary={"en": "Tutorial: loops and core, distribution in two bins, Garnspiegel, fabric and knit with thickness classes, the yarn fingerprint, save and batch.",
+                 "de": "Tutorial: Schlingen und Kern, Verteilung in zwei Bins, Garnspiegel, Gewebe und Gestrick mit Dickenklassen, Garn-Fingerabdruck, speichern und Batch.",
+                 "es": "Tutorial: bucles y núcleo, distribución en dos bins, espejo de hilo, tejido y punto con clases de grosor, la huella del hilo, guardar y lote.",
+                 "zh": "教程：圈结和芯、两类分箱的分布、纱线镜像、织物和针织及粗细分类、纱线指纹、保存和批处理。"},
+        minutes=6,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YarnScope ATY</title>
+<!-- TrippleT tutorial "YarnScope ATY" (area "tripplet", group Labor & Messen, web only): Show Experiment tab "YarnScope ATY"
+     (frontend/src/components/YarnScopeAty.tsx; analysis ui/yarnscope/aty_service.py, thickness_classes.py). Engine tutorial.js + tutorial.css,
+     texts in tt_yarnscope_aty_texts.js. Invented signal and numbers; the analysis here is a toy.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.at-grid{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px}
+.at-list div{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border-radius:3px;font-size:11px;cursor:pointer;align-items:center}
+.at-list div.on{background:#E3EEFA}.at-list div.off{cursor:default;color:#9AA5B1}
+.at-list i{font-style:normal;font-size:10px}
+.at-ok{color:#1D983A}.at-pend{color:#B26A00}
+.at-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;margin-bottom:6px}
+.at-bar input,.at-bar select{font:inherit;font-size:11px;padding:1px 4px;border:1px solid var(--m-line);border-radius:3px;width:52px}
+.at-bar select{width:auto}
+.at-tabs span{display:inline-block;border:1px solid var(--m-line);border-bottom:none;border-radius:4px 4px 0 0;padding:1px 8px;font-size:11px;cursor:pointer}.at-tabs span.on{background:#fff;font-weight:700}
+.at-pane{border:1px solid var(--m-line);border-radius:0 4px 4px 4px;background:#fff;padding:6px}
+.at-cards{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.at-card{border:1px solid var(--m-line);border-radius:5px;padding:4px 8px;font-size:10px;background:#fff;min-width:80px}.at-card b{display:block;font-size:14px}
+.at-cls{display:flex;flex-wrap:wrap;gap:4px;font-size:10px;margin-top:6px}
+.at-cls label{display:inline-flex;gap:3px;align-items:center;border:1px solid var(--m-line);border-radius:3px;padding:1px 4px;cursor:pointer}
+.at-cls i{display:inline-block;width:10px;height:10px;border-radius:2px}
+svg.at text{font:9px var(--font-body);fill:#52606D}
+.at-black{background:#111;border-radius:4px}
+.at-flow{display:flex;gap:6px;flex-wrap:wrap}.at-flow .m-card{flex:1;min-width:140px}
+</style>
+<script src="tt_yarnscope_aty_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* invented ATY signal: core ~200 µm with loops (short bumps) and slow long waves */
+function sig(seed,n){let s=seed;const r=()=>(s=s*16807%2147483647)/2147483647;const out=[];for(let i=0;i<n;i++){const x=i*.25,core=200+10*Math.sin(x/55)+(r()-.5)*6;let v=core;
+  if(r()<.06)v+=40+r()*80;out.push({x,v,core})}for(let i=2;i<out.length-2;i++){if(out[i].v-out[i].core>30){out[i-1].v=Math.max(out[i-1].v,(out[i].v+out[i-1].core)/2);out[i+1].v=Math.max(out[i+1].v,(out[i].v+out[i+1].core)/2)}}return out}
+const TRIALS=[{t:'V001',st:'ok',seed:5,c:'#2F6FB3'},{t:'V002',st:'ok',seed:13,c:'#E07B39'},{t:'V003',st:'pend',seed:29,c:'#1D983A'},{t:'V004',st:'none'}];
+function svgOf(W,H,cls){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','at'+(cls?' '+cls:''));svg.style.width='100%';
+  const el=(t,at,tx)=>{const e=document.createElementNS(ns,t);Object.entries(at).forEach(([k,v])=>e.setAttribute(k,v));if(tx!=null)e.textContent=tx;svg.append(e);return e};return {svg,el}}
+const CLS={di:['#F2C94C','#F2994A','#EB5757'],due:['#56CCF2','#2F80ED','#9B51E0']};
+function list(a,onPick,onTick){const E=a.el,box=E('div','at-list');TRIALS.forEach(tr=>{const d=E('div',tr.st==='none'?'off':''),l=E('span');
+    if(tr.st!=='none'){const c=E('input');c.type='checkbox';c.title=a.app('aty.listHint');c.addEventListener('click',e=>{e.stopPropagation();onTick&&onTick(tr,c.checked)});l.append(c,' ')}
+    l.append(tr.t);d.append(l,E('i',tr.st==='ok'?'at-ok':tr.st==='pend'?'at-pend':'',a.app(tr.st==='ok'?'ys.analysed':tr.st==='pend'?'ys.notAnalysed':'ys.noFile')));
+    if(tr.st!=='none')d.addEventListener('click',e=>{e.stopPropagation();[...box.children].forEach(x=>x.classList.toggle('on',x===d));onPick&&onPick(tr)});box.append(d)});return box}
+
+/* 1 What is different */
+function sWhat(a){const E=a.el,ui=a.T.ui,W=520,H=150,{svg,el}=svgOf(W,H);const s=sig(5,500);const X=x=>30+(W-36)*x/125,Y=v=>H-12-(H-22)*(v-160)/180;
+  el('polyline',{points:s.map(p=>`${X(p.x)},${Y(p.v)}`).join(' '),fill:'none',stroke:'#2F6FB3','stroke-width':1});
+  el('polyline',{points:s.map(p=>`${X(p.x)},${Y(p.core)}`).join(' '),fill:'none',stroke:'#1D983A','stroke-width':2});
+  el('text',{x:32,y:10},'µm');el('text',{x:W-6,y:H-2,'text-anchor':'end'},'mm 0 – 125');
+  const leg=E('div','m-hint');leg.innerHTML=`<span style="color:#2F6FB3">━ ${a.app('aty.cmp.raw')}</span> · <span style="color:#1D983A">━ ${a.app('aty.cmp.core')}</span>`;
+  const p=E('div','m-card');p.append(svg,leg);const f=E('div','at-flow');[['loops',ui.loopsT,ui.loopsD],['core',ui.coreT,ui.coreD],['classes',ui.classT,ui.classD]].forEach(([k,t,d],i)=>{const c=E('div','m-card');c.append(E('div','m-ct',t),E('div',null,d));f.append(c);a.spot(c,k,i+2)});
+  a.mock.append(p,f);a.spot(p,'signal',1);}
+/* 2 List + distribution (interactive) */
+function sDist(a){const E=a.el,ui=a.T.ui,g=E('div','at-grid');let cur=TRIALS[0],feat='F02_height_um';const right=E('div');
+  const L=list(a,tr=>{cur=tr;a.now(a.app('aty.analysing'));setTimeout(()=>{draw();a.now(ui.nowDist)},400)});
+  const bar=E('div','at-bar'),fs=E('select');['F01_length_mm','F02_height_um','F03_area_um_mm'].forEach(k=>fs.append(Object.assign(E('option',null,a.app('aty.feature.'+k)),{value:k})));fs.value=feat;fs.addEventListener('click',e=>e.stopPropagation());
+  fs.addEventListener('change',()=>{feat=fs.value;draw();a.now(ui.nowFeature)});bar.append(a.app('aty.feature'),fs);const plot=E('div'),cards=E('div','at-cards');right.append(bar,plot,cards);g.append(L,right);a.mock.append(g);
+  function draw(){const s=sig(cur.seed,4000),bumps=[];for(let i=1;i<s.length-1;i++){const h=s[i].v-s[i].core;if(h>30&&h>=s[i-1].v-s[i-1].core&&h>=s[i+1].v-s[i+1].core)bumps.push({h,len:.75+((i*7)%5)*.4})}
+    const val=b=>feat==='F02_height_um'?b.h:feat==='F01_length_mm'?b.len:b.h*b.len;const vs=bumps.map(val);const mn=Math.min(...vs),mx=Math.max(...vs),N=14,bins=Array(N).fill(0),b2=Array(N).fill(0);
+    bumps.forEach((b,i)=>{const k=Math.min(N-1,Math.floor((vs[i]-mn)/((mx-mn)||1)*N));(b.len>1.8?b2:bins)[k]++});const bm=Math.max(...bins.map((x,i)=>x+b2[i]))||1;
+    const {svg,el}=svgOf(420,130);for(let i=0;i<N;i++){const x=30+i*27,h1=100*bins[i]/bm,h2=100*b2[i]/bm;el('rect',{x,y:118-h1,width:22,height:h1,fill:'#2F6FB3'});el('rect',{x,y:118-h1-h2,width:22,height:h2,fill:'#E07B39'})}
+    el('text',{x:30,y:10},a.app('aty.feature.'+feat));plot.innerHTML='';const lg=E('div','m-hint');lg.innerHTML=`<span style="color:#2F6FB3">■ ${a.app('aty.bin1')}</span> · <span style="color:#E07B39">■ ${a.app('aty.bin2')}</span>`;plot.append(svg,lg);
+    cards.innerHTML='';const n1=bumps.filter(b=>b.len<=1.8).length,n2=bumps.length-n1;[['aty.m.N_B1',Math.round(n1*100/1)+' '+a.app('aty.per100m')],['aty.m.N_B2',Math.round(n2*100/1)+' '+a.app('aty.per100m')]].forEach(([k,v])=>{const c=E('div','at-card');c.append(a.app(k),E('b',null,v));cards.append(c)})}
+  draw();a.spot(L,'list',1);a.spot(fs,'feature',2);a.spot(plot,'bins',3);a.spot(cards,'cards',4);a.now(ui.nowDistStart);}
+/* 3 Mirror, fabric, knitted (interactive) */
+function sViews(a){const E=a.el,ui=a.T.ui;let view='mirror';const vis={};['di','due'].forEach(f=>[0,1,2].forEach(i=>vis[f+i]=true));
+  const tabs=E('div','at-tabs');['mirror','fabric','knitted'].forEach(v=>{const s=E('span',v===view?'on':'',a.app('aty.view.'+v));s.addEventListener('click',e=>{e.stopPropagation();view=v;[...tabs.children].forEach(x=>x.classList.toggle('on',x===s));draw();a.now(ui['now_'+v])});tabs.append(s)});
+  const pane=E('div','at-pane'),bar=E('div','at-bar');const ctl={};[['start_m','0'],['turns','8'],['bands','40'],['rows','12']].forEach(([k,v])=>{const i=E('input');i.value=v;i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('input',draw);ctl[k]=i;const l=E('span',null,a.app('aty.ctl.'+k));bar.append(l,i)});
+  const img=E('div');const cls=E('div','at-cls');[['di','aty.fam.di'],['due','aty.fam.due']].forEach(([f,k])=>{cls.append(E('b',null,a.app(k)+':'));[0,1,2].forEach(i=>{const l=E('label'),c=E('input');c.type='checkbox';c.checked=true;c.addEventListener('click',e=>{e.stopPropagation();vis[f+i]=c.checked;draw();a.now(ui.nowClass)});const sw=E('i');sw.style.background=CLS[f][i];l.append(c,sw,(f==='di'?'+':'−')+((i+1)*10)+' %');cls.append(l)})});
+  const rule=E('div','m-hint',a.app('aty.clsRule'));pane.append(bar,img,cls,rule);a.mock.append(tabs,pane);
+  function colour(p){const d=(p.v-p.core)/p.core;if(d>0){const k=d>.3?2:d>.2?1:d>.1?0:-1;return k>=0&&vis['di'+k]?CLS.di[k]:null}const k=-d>.3?2:-d>.2?1:-d>.1?0:-1;return k>=0&&vis['due'+k]?CLS.due[k]:null}
+  function draw(){const s=sig(5,8000),{svg,el}=svgOf(520,170,'at-black');img.innerHTML='';
+    if(view==='mirror'){const rows=Math.max(2,Math.min(12,+ctl.turns.value||8)),per=800,st=Math.max(0,Math.round((+ctl.start_m.value||0)*4))%2000;for(let r=0;r<rows;r++){const y=8+r*(160/rows);
+      for(let i=0;i<per;i+=2){const p=s[st+r*per+i];if(!p)break;const h=(p.v-120)/22,c=colour(p)||'#E0E0E0';el('rect',{x:4+i*.64,y:y+8-h/2,width:1.3,height:h,fill:c})}}}
+    if(view==='fabric'){const bands=Math.max(10,Math.min(80,+ctl.bands.value||40)),bw=512/bands,len=Math.floor(s.length/bands);for(let b=0;b<bands;b++)for(let k=0;k<60;k++){const p=s[b*len+Math.floor(k*len/60)];el('rect',{x:4+b*bw,y:5+k*2.7,width:bw,height:2.7,fill:colour(p)||'#C8C8C8'})}}
+    if(view==='knitted'){const rows=Math.max(4,Math.min(20,+ctl.rows.value||12));for(let r=0;r<rows;r++)for(let k=0;k<40;k++){const p=s[(r*40+k)*8];const cx=10+k*12.7+(r%2)*6,cy=10+r*(155/rows);el('ellipse',{cx,cy,rx:5.5,ry:(150/rows)/2.2,fill:'none',stroke:colour(p)||'#C8C8C8','stroke-width':2.2})}}
+    img.append(svg)}
+  draw();a.spot(tabs,'views',1);a.spot(bar,'controls',2);a.spot(cls,'classes',3);a.spot(rule,'rule',4);a.now(ui.nowViewsStart);}
+/* 4 Compare: radar (interactive) */
+function sCompare(a){const E=a.el,ui=a.T.ui,g=E('div','at-grid');const picked=new Set();const right=E('div');
+  const L=list(a,null,(tr,on)=>{on?picked.add(tr.t):picked.delete(tr.t);a.now(a.fmt(ui.nowTicked,{n:picked.size}))});
+  const run=E('span','m-btn green',a.app('aty.cmp.run'));const out=E('div');right.append(run,out);g.append(L,right);a.mock.append(g);
+  const AX=['volume','frequency','character','evenness','outliers'];
+  run.addEventListener('click',e=>{e.stopPropagation();out.innerHTML='';if(!picked.size){out.append(E('div','m-hint',ui.tickFirst));return}
+    const {svg,el}=svgOf(300,220);const cx=150,cy=112,R=80;AX.forEach((k,i)=>{const an=-Math.PI/2+i*2*Math.PI/5,x=cx+R*Math.cos(an),y=cy+R*Math.sin(an);el('line',{x1:cx,y1:cy,x2:x,y2:y,stroke:'#CBD2D9'});
+      const t=el('text',{x:cx+(R+14)*Math.cos(an),y:cy+(R+14)*Math.sin(an)+3,'text-anchor':'middle'},a.app('aty.axis.'+k));t.style.cursor='help';t.addEventListener('click',ev=>{ev.stopPropagation();a.explain('ax_'+k)})});
+    [.33,.66,1].forEach(f=>el('polygon',{points:AX.map((_,i)=>{const an=-Math.PI/2+i*2*Math.PI/5;return`${cx+R*f*Math.cos(an)},${cy+R*f*Math.sin(an)}`}).join(' '),fill:'none',stroke:'#EEF1F4'}));
+    TRIALS.filter(t=>picked.has(t.t)).forEach(t=>{const v=AX.map((_,i)=>.35+.55*((t.seed*(i+3))%17)/17);el('polygon',{points:v.map((f,i)=>{const an=-Math.PI/2+i*2*Math.PI/5;return`${cx+R*f*Math.cos(an)},${cy+R*f*Math.sin(an)}`}).join(' '),fill:t.c,'fill-opacity':.15,stroke:t.c,'stroke-width':2})});
+    const card=E('div','m-card');card.append(E('div','m-ct',a.app('aty.cmp.fingerprint')),svg);const lg=E('div','m-hint',TRIALS.filter(t=>picked.has(t.t)).map(t=>t.t).join(' · '));card.append(lg);out.append(card);a.spot(card,'radar');a.now(ui.nowRadar)});
+  a.spot(L,'tick',1);a.spot(run,'run',2);a.now(ui.nowCompareStart);}
+/* 5 Save, batch */
+function sSave(a){const E=a.el,ui=a.T.ui,g=E('div','m-cards');a.mock.append(g);
+  const c1=E('div','m-card');c1.append(E('div','m-ct','💾 '+a.app('ys.save')),E('div','m-hint',ui.saveD));const sv=E('span','m-btn green',a.app('ys.save'));c1.append(sv);sv.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowSaved)});
+  const c2=E('div','m-card');c2.append(E('div','m-ct',a.app('ysb.title')),E('div','m-hint',ui.batchD));
+  const c3=E('div','m-card');c3.append(E('div','m-ct','🎨 '+a.app('aty.colours')),E('div','m-hint',ui.coloursD));const rs=E('span','m-btn',a.app('aty.resetColours'));c3.append(rs);rs.addEventListener('click',e=>{e.stopPropagation();a.now(ui.nowReset)});
+  const c4=E('div','m-card');c4.append(E('div','m-ct','🔔 Auto'),E('div','m-hint',ui.autoD));
+  g.append(c1,c2,c3,c4);a.spot(c1,'save',1);a.spot(c2,'batch',2);a.spot(c3,'colours',3);a.spot(c4,'auto',4);}
+TUT.start({scenes:[sWhat,sDist,sViews,sCompare,sSave]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
