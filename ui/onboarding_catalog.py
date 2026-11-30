@@ -347,6 +347,17 @@ MODULES: List[Module] = [
         minutes=7,
     ),
     Module(
+        key="tt_quick_scan",
+        category="tt_tools",
+        web_only=True,
+        title={"en": "Requirement Hub & Quick Scan", "de": "Anforderungs-Hub & Quick Scan", "es": "Centro de requisitos y Quick Scan", "zh": "需求中心与快速扫描"},
+        summary={"en": "Tutorial: filters (always must), targets as must / weighted / distance, how the score is computed, reading the hits and the ranking, saving rulesets and custom fields.",
+                 "de": "Tutorial: Filter (immer Muss), Ziele als Muss / Gewichtet / Distanz, wie der Score entsteht, Treffer und Rangliste lesen, Regelsätze speichern und eigene Felder.",
+                 "es": "Tutorial: filtros (siempre obligatorios), objetivos obligatorios / ponderados / de distancia, cómo se calcula la puntuación, leer resultados y ranking, guardar conjuntos de reglas y campos propios.",
+                 "zh": "教程：筛选（始终必须）、必须 / 加权 / 距离目标、得分如何计算、阅读结果和排名、保存规则集与自定义字段。"},
+        minutes=6,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
