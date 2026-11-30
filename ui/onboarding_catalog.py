@@ -196,6 +196,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_faster_work",
+        category="tt_experiments",
+        web_only=True,
+        title={"en": "Faster in Show Experiment", "de": "Schneller arbeiten in Show Experiment", "es": "Más rápido en Show Experiment", "zh": "在 Show Experiment 中更快地工作"},
+        summary={"en": "Tutorial for advanced users: selecting cells, copy/paste with Excel, fill row, copy trials, compare with reference or target, notes, history and shortcuts.",
+                 "de": "Tutorial für Fortgeschrittene: Zellen wählen, Kopieren/Einfügen mit Excel, Zeile füllen, Versuche kopieren, mit Referenz oder Ziel vergleichen, Notizen, Verlauf und Tastenkürzel.",
+                 "es": "Tutorial avanzado: elegir celdas, copiar/pegar con Excel, rellenar fila, copiar ensayos, comparar con referencia u objetivo, notas, historial y atajos.",
+                 "zh": "进阶教程：选择单元格、与 Excel 复制粘贴、填充整行、复制试验、与参考样或目标比较、备注、修改历史和快捷键。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

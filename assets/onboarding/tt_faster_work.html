@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Faster in Show Experiment</title>
+<!-- TrippleT tutorial "Schneller arbeiten in Show Experiment" (area "tripplet", group Experimente, web only): selection, copy/paste
+     (frontend/src/edit.tsx), Fill row (SeriesDialogs.FillDialog), Copy trials and vs Ref/Target (SeriesTools.tsx), notes, change history.
+     Engine tutorial.js + tutorial.css, texts in tt_faster_work_texts.js. Invented demo values; the comparison is simplified.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+table.m-t td.s{background:#DCEBFB!important}
+table.m-t td{cursor:cell}
+.fw-clip{font:12px var(--font-mono);white-space:pre;background:#F7F8F6;border:1px dashed var(--m-line);border-radius:4px;padding:6px 8px;margin-top:8px;min-height:2.6em}
+.fw-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.fw-row input,.fw-row select{font:inherit;font-size:12px;padding:2px 5px;border:1px solid var(--m-line);border-radius:4px}
+.fw-step{font-weight:700;margin:8px 0 4px;font-size:12px}.fw-step b{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--m-accent);color:#fff;text-align:center;line-height:18px;margin-right:6px;font-size:11px}
+.fw-cbs label{display:inline-flex;gap:3px;align-items:center;border:1px solid var(--m-line);border-radius:4px;padding:1px 6px;margin:2px;font-size:12px}
+.ok{color:#1D983A;font-weight:700}.no{color:#D6453D;font-weight:700}
+.fw-keys td{text-align:left!important}
+</style>
+<script src="tt_faster_work_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+const TR=['V001','V002','V003','V004'];
+const DATA=()=>[['Air Pressure (bar)',['4.0','4.5','5.0','5.5']],['Speed (m/min)',['800','800','800','800']],['Overfeed (%)',['3.0','3.0','3.5','3.5']],['Heater 1 (°C)',['190','190','195','195']]];
+/* editable demo table with selection like edit.tsx: click, drag, Shift+click = rectangle, Ctrl+click = add */
+function grid(a,o={}){const E=a.el,rows=DATA(),orig=rows.map(r=>r[1].slice()),t=E('table','m-t'),hr=E('tr');hr.append(E('th'));TR.forEach((x,i)=>hr.append(E('th',i===0?'ref':'',x)));
+  const th=E('thead');th.append(hr);t.append(th);const tb=E('tbody'),cells=[],labels=[];
+  rows.forEach((r,ri)=>{const tr=E('tr'),l=E('td',null,r[0]);labels.push(l);tr.append(l);const rc=[];r[1].forEach((v,ci)=>{const c=E('td',ci===0?'ref':'',v);rc.push(c);tr.append(c)});cells.push(rc);tb.append(tr)});t.append(tb);
+  let sel=new Set(),anchor=null,drag=false;const K=(r,c)=>r+':'+c;
+  function rect(a1,b){const s=new Set();for(let r=Math.min(a1[0],b[0]);r<=Math.max(a1[0],b[0]);r++)for(let c=Math.min(a1[1],b[1]);c<=Math.max(a1[1],b[1]);c++)s.add(K(r,c));return s}
+  function paint(){cells.forEach((rc,r)=>rc.forEach((c,ci)=>{c.textContent=rows[r][1][ci];c.classList.toggle('s',sel.has(K(r,ci)));c.classList.toggle('dirty',rows[r][1][ci]!==orig[r][ci])}));if(o.onChange)o.onChange()}
+  cells.forEach((rc,r)=>rc.forEach((c,ci)=>{
+    c.addEventListener('mousedown',e=>{if(e.button)return;e.preventDefault();e.stopPropagation();
+      if(e.shiftKey&&anchor)sel=rect(anchor,[r,ci]);else if(e.ctrlKey||e.metaKey){const k=K(r,ci);sel.has(k)?sel.delete(k):sel.add(k);anchor=[r,ci]}else{sel=new Set([K(r,ci)]);anchor=[r,ci];drag=true}paint()});
+    c.addEventListener('mouseenter',()=>{if(drag){sel=rect(anchor,[r,ci]);paint()}});
+    c.addEventListener('click',e=>e.stopPropagation());
+    if(o.menu)c.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();o.menu(e,r,ci)})}));
+  addEventListener('mouseup',()=>{drag=false});
+  const api={t,rows,orig,cells,labels,paint,get sel(){return sel},set sel(v){sel=v},anchor:()=>anchor,
+    selected:()=>[...sel].map(k=>k.split(':').map(Number)).sort((p,q)=>p[0]-q[0]||p[1]-q[1])};
+  paint();return api}
+function win(a,G){const E=a.el,w=E('div','m-win m-pos'),tabs=E('div','m-tabs');[a.app('tab.machine'),a.app('tab.titer'),a.app('tab.itemat')].forEach((x,i)=>tabs.append(E('span','m-tab'+(i?'':' on'),x)));
+  const body=E('div','m-body');w.append(tabs,body);body.append(G.t);a.mock.append(w);return {w,body}}
+const count=(a,G)=>a.fmt(a.T.ui.nSel,{n:G.sel.size});
+
+/* 1 Select */
+function sSelect(a){const E=a.el,info=E('div','m-msg');const G=grid(a,{onChange:()=>{info.textContent=count(a,G)}});const W=win(a,G);W.body.append(info);
+  a.spot(G.cells[0][1],'click');a.spot(info,'counter');a.now(a.T.ui.nowSelect);G.paint();}
+/* 2 Copy, paste, delete */
+function sCopy(a){const E=a.el,ui=a.T.ui,clip=E('div','fw-clip');let buf='9.9\t9.8\n850\t860';clip.textContent=buf;
+  const G=grid(a);const W=win(a,G);const lab=E('div','m-hint',ui.clipLabel);W.body.append(lab,clip);
+  const bar=E('div','fw-row'),undo=E('span','m-btn','↶ '+a.app('ed.undo'));let hist=[];bar.append(undo);W.body.append(bar);
+  const snap=()=>hist.push(G.rows.map(r=>r[1].slice()));
+  undo.addEventListener('click',e=>{e.stopPropagation();const h=hist.pop();if(!h)return;h.forEach((v,i)=>G.rows[i][1]=v);G.paint();a.now(ui.nowUndo)});
+  a.keys(e=>{const k=e.key.toLowerCase(),ctl=e.ctrlKey||e.metaKey,s=G.selected();
+    if(ctl&&k==='c'&&s.length){e.preventDefault();const r0=Math.min(...s.map(x=>x[0])),r1=Math.max(...s.map(x=>x[0])),c0=Math.min(...s.map(x=>x[1])),c1=Math.max(...s.map(x=>x[1]));
+      const lines=[];for(let r=r0;r<=r1;r++){const l=[];for(let c=c0;c<=c1;c++)l.push(G.sel.has(r+':'+c)?G.rows[r][1][c]:'');lines.push(l.join('\t'))}buf=lines.join('\n');clip.textContent=buf;a.now(ui.nowCopied);return true}
+    if(ctl&&k==='v'&&s.length){e.preventDefault();snap();const [r0,c0]=s[0];let n=0,skip=0;buf.split('\n').forEach((line,i)=>line.split('\t').forEach((v,j)=>{const r=r0+i,c=c0+j;
+        if(r<G.rows.length&&c<4){G.rows[r][1][c]=v;n++}else skip++}));G.paint();a.now(skip?a.app('ed.pasteSkipped',{n,skipped:skip}):a.fmt(ui.nowPasted,{n}));return true}
+    if((k==='delete'||k==='backspace')&&s.length){e.preventDefault();snap();s.forEach(([r,c])=>{G.rows[r][1][c]=''});G.paint();a.now(ui.nowCleared);return true}
+    if(ctl&&k==='z'){e.preventDefault();undo.click();return true}
+    return false});
+  a.spot(clip,'clip');a.spot(undo,'undo');a.now(ui.nowCopyStart);}
+/* 3 Fill row */
+function sFill(a){const E=a.el,ui=a.T.ui;let menu=null;const close=()=>{if(menu){menu.remove();menu=null}};
+  const G=grid(a,{menu:(e,r)=>{close();menu=E('div','m-menu');[['cm.copy',null],['cm.clear',null],['cm.fillRow',()=>fill(r)],['cm.addNoteMenu',null],['cm.history',null]].forEach(([k,f])=>{
+      const d=E('div',null,a.app(k));if(k==='cm.fillRow'){d.style.fontWeight='700';a.spot(d,'menuitem')}d.addEventListener('click',ev=>{ev.stopPropagation();close();if(f)f()});menu.append(d)});
+    const rr=W.w.getBoundingClientRect();menu.style.left=(e.clientX-rr.left)+'px';menu.style.top=(e.clientY-rr.top)+'px';W.w.append(menu);a.now(ui.nowFillMenu)}});
+  const W=win(a,G);W.w.addEventListener('click',close);
+  function fill(r){const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('cm.fillTitle',{row:G.rows[r][0]})));
+    const v=E('input');v.value='6.0';const f=E('select'),t=E('select');TR.forEach((x,i)=>{f.append(Object.assign(E('option',null,x),{value:i}));t.append(Object.assign(E('option',null,x),{value:i}))});f.value='1';t.value='3';
+    [v,f,t].forEach(x=>x.addEventListener('click',ev=>ev.stopPropagation()));
+    const row1=E('div','fw-row');row1.append(a.app('cm.value'),v);const row2=E('div','fw-row');row2.append(a.app('cm.fromTrial'),f,a.app('cm.toTrial'),t);
+    const hint=E('div','m-hint',a.app('cm.fillHint'));const rw=E('div','m-row'),c=E('span','m-btn',a.app('cm.cancel')),ok=E('span','m-btn green',a.app('cm.fill'));rw.append(c,ok);
+    bx.append(row1,row2,hint,rw);dl.append(bx);W.w.append(dl);a.spot(row2,'range');
+    c.onclick=ev=>{ev.stopPropagation();dl.remove()};ok.onclick=ev=>{ev.stopPropagation();for(let i=+f.value;i<=+t.value;i++)G.rows[r][1][i]=v.value;G.paint();dl.remove();a.now(ui.nowFilled)}}
+  a.spot(G.labels[0],'row');a.now(ui.nowFillStart);}
+/* 4 Copy trials */
+function sCopyTrials(a){const E=a.el,ui=a.T.ui,bx=E('div','m-card');bx.append(E('div','m-ct',a.app('tl.copyTitle')));
+  const s1=E('div','fw-step');s1.innerHTML='<b>1</b>';s1.append(a.app('tl.whichTrials'));const cbs=E('div','fw-cbs');let last=null;
+  const boxes=TR.map((x,i)=>{const l=E('label'),c=E('input');c.type='checkbox';c.checked=i===1;c.addEventListener('click',ev=>{ev.stopPropagation();
+      if(ev.shiftKey&&last!=null){for(let j=Math.min(last,i);j<=Math.max(last,i);j++)boxes[j].checked=c.checked}last=i;upd()});l.append(c,x);cbs.append(l);return c});
+  const hint=E('div','m-hint',a.app('tl.shiftHint'));
+  const s2=E('div','fw-step');s2.innerHTML='<b>2</b>';s2.append(a.app('tl.howOften'));const r2=E('div','fw-row'),n=E('input');n.type='number';n.min=1;n.max=5;n.value=2;n.style.width='50px';n.addEventListener('click',ev=>ev.stopPropagation());n.addEventListener('input',upd);
+  const rb=E('label'),rbi=E('input');rbi.type='radio';rbi.name='m';rbi.checked=true;rb.append(rbi,a.app('tl.repeatBlock'));const re=E('label'),rei=E('input');rei.type='radio';rei.name='m';re.append(rei,a.app('tl.eachInRow'));
+  [rbi,rei].forEach(x=>{x.addEventListener('click',ev=>ev.stopPropagation());x.addEventListener('change',upd)});r2.append(n,rb,re);
+  const s3=E('div','fw-step');s3.innerHTML='<b>3</b>';s3.append(a.app('tl.whichLabs'));const labs=E('div','fw-cbs');['Itemat Lab','Statimat M'].forEach(x=>{const l=E('label'),c=E('input');c.type='checkbox';c.checked=true;c.addEventListener('click',ev=>ev.stopPropagation());l.append(c,x);labs.append(l)});
+  const s4=E('div','fw-step');s4.innerHTML='<b>4</b>';s4.append(a.app('tl.result'));const t=E('table','m-t'),tb=E('tbody');t.innerHTML=`<thead><tr><th>${a.app('tl.new')}</th><th>${a.app('tl.from')}</th><th>Air Pressure (bar)</th></tr></thead>`;t.append(tb);
+  const go=E('span','m-btn green'),goL=E('span');go.append(goL);go.style.marginTop='8px';
+  function upd(){const pick=TR.filter((_,i)=>boxes[i].checked),k=Math.max(1,+n.value||1),seq=[];
+    if(rbi.checked){for(let j=0;j<k;j++)pick.forEach(p=>seq.push(p))}else pick.forEach(p=>{for(let j=0;j<k;j++)seq.push(p)});
+    tb.innerHTML='';seq.forEach((p,i)=>{const tr=E('tr'),inp=E('input');inp.value=['4.0','4.5','5.0','5.5'][TR.indexOf(p)];inp.style.width='60px';inp.addEventListener('click',ev=>ev.stopPropagation());
+      const td=E('td');td.append(inp);tr.append(E('td',null,'V'+String(5+i).padStart(3,'0')),E('td',null,p),td);tb.append(tr)});
+    goL.textContent=a.app('tl.copyN',{n:seq.length})}
+  go.addEventListener('click',e=>{e.stopPropagation();a.now(a.fmt(ui.nowCopyTrials,{n:tb.children.length}))});
+  bx.append(s1,cbs,hint,s2,r2,s3,labs,E('div','m-hint',a.app('tl.copiedInfo')),s4,t,go);a.mock.append(bx);upd();
+  a.spot(cbs,'which',1);a.spot(r2,'often',2);a.spot(labs,'labs',3);a.spot(t,'result',4);a.spot(go,'go',5);a.now(ui.nowCopyTrialsStart);}
+/* 5 Compare */
+function sCompare(a){const E=a.el,ui=a.T.ui,bx=E('div','m-card');bx.append(E('div','m-ct',a.app('tl.cmpTitle')),E('div','m-hint',a.app('tl.cmpHint')));
+  const r=E('div','fw-row'),w=E('select');[[a.app('tl.cmpRefSample')+' V001','ref'],[a.app('tl.cmpOwn'),'own']].forEach(([l,v])=>w.append(Object.assign(E('option',null,l),{value:v})));w.addEventListener('click',e=>e.stopPropagation());r.append(a.app('tl.cmpWith'),w);
+  const M=[['FP/m',[85,92,101,110]],['Stability (%)',[78,81,84,80]]];const ct=E('table','m-t'),cb=E('tbody');ct.innerHTML=`<thead><tr><th>${a.app('tl.cmpMetric')}</th><th>${a.app('tl.cmpDir')}</th><th>${a.app('tl.cmpTol')}</th><th>${a.app('tl.cmpTarget')}</th></tr></thead>`;ct.append(cb);
+  const ctl=M.map(([n,v],i)=>{const tr=E('tr'),d=E('select');[['',''],['up',a.app('tl.cmpHigher')],['down',a.app('tl.cmpLower')],['close',a.app('tl.cmpClose')]].forEach(([k,l])=>d.append(Object.assign(E('option',null,l),{value:k})));
+    d.value=i===0?'up':'';const tol=E('input');tol.value='5';tol.style.width='40px';const tg=E('input');tg.value=String(v[0]);tg.style.width='50px';
+    [d,tol,tg].forEach(x=>{x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('input',calc);x.addEventListener('change',calc)});
+    const td1=E('td'),td2=E('td'),td3=E('td');td1.append(d);td2.append(tol);td3.append(tg);tr.append(E('td',null,n),td1,td2,td3);cb.append(tr);return {d,tol,tg}});
+  const rt=E('table','m-t'),rb=E('tbody');rt.style.marginTop='8px';rt.innerHTML=`<thead><tr><th></th><th>FP/m</th><th>Stability (%)</th><th>${a.app('tl.cmpPassed')}</th></tr></thead>`;rt.append(rb);
+  function calc(){const own=w.value==='own';ctl.forEach(c=>{c.tg.disabled=!own});rb.innerHTML='';
+    TR.slice(1).forEach((tn,ti)=>{const i=ti+1,tr=E('tr');tr.append(E('td',null,tn));let all=true,any=false;
+      M.forEach(([n,v],mi)=>{const c=ctl[mi],ref=own?parseFloat(c.tg.value):v[0],x=v[i],tol=(parseFloat(c.tol.value)||0)/100*ref;let ok=null;
+        if(c.d.value==='up')ok=x>=ref-tol;else if(c.d.value==='down')ok=x<=ref+tol;else if(c.d.value==='close')ok=Math.abs(x-ref)<=tol;
+        if(ok!==null){any=true;if(!ok)all=false}const td=E('td',ok===null?'':ok?'ok':'no',String(x));tr.append(td)});
+      tr.append(E('td',any?(all?'ok':'no'):'',any?(all?'✓':'✗'):'–'));rb.append(tr)});a.now(ui.nowCompared)}
+  w.addEventListener('change',calc);bx.append(r,ct,rt);a.mock.append(bx);calc();
+  a.spot(w,'with',1);a.spot(ct,'criteria',2);a.spot(rt,'result',3);a.now(ui.nowCompareStart);}
+/* 6 Notes, history, keys */
+function sMore(a){const E=a.el,ui=a.T.ui,G=grid(a);G.cells[1][2].classList.add('has-note');const W=win(a,G);
+  const n=E('div','m-card');n.style.marginTop='10px';n.append(E('div','m-ct',a.app('cm.notesTitle',{where:'Speed · V003'})),E('div',null,ui.noteDemo));W.body.append(n);
+  const h=E('table','m-t');h.style.marginTop='10px';h.innerHTML=`<caption style="text-align:left;font-weight:700;padding:4px 0">${a.app('cm.historyTitle',{where:'Air Pressure · V002'})}</caption><thead><tr><th>${a.app('cm.hWhen')}</th><th>${a.app('cm.hWho')}</th><th>${a.app('cm.hOld')}</th><th>${a.app('cm.hNew')}</th></tr></thead><tbody><tr><td>2026-11-28 14:05</td><td>Kim Demo</td><td>4.0</td><td>4.5</td></tr></tbody>`;W.body.append(h);
+  const k=E('table','m-t fw-keys');k.style.marginTop='10px';const kb=E('tbody');ui.keys.forEach(([a1,b])=>{const tr=E('tr');tr.append(E('td',null,a1),E('td',null,b));kb.append(tr)});k.append(kb);W.body.append(k);
+  a.spot(n,'notes',1);a.spot(h,'history',2);a.spot(k,'keys',3);}
+TUT.start({scenes:[sSelect,sCopy,sFill,sCopyTrials,sCompare,sMore]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
