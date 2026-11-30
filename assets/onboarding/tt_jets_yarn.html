@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manage Jets &amp; Yarn</title>
+<!-- TrippleT tutorial "Manage Jets & Yarn" (area "tripplet", group Garn, Düsen & Lager, web only): frontend/src/pages/ManageJets.tsx,
+     ManageYarn.tsx on components/AdminTable.tsx (db/jets_admin.py, db/yarn_admin.py). Engine tutorial.js + tutorial.css, texts in
+     tt_jets_yarn_texts.js. Invented jets and yarns with invented values - no real geometry, no drawings.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.jy-bar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:11px;padding:8px;background:#fff;border-bottom:1px solid var(--m-line);border-radius:6px 6px 0 0}
+.jy-bar .m-btn{font-size:11px}.jy-bar input{font:inherit;font-size:11px;padding:2px 6px;border:1px solid var(--m-line);border-radius:4px;width:160px}
+.jy-wrap{overflow:auto;max-height:300px;background:#fff;border-radius:0 0 6px 6px}
+table.jy{border-collapse:separate;border-spacing:0;font-size:11px;width:100%}
+table.jy th,table.jy td{border-right:1px solid var(--m-line);border-bottom:1px solid var(--m-line);padding:3px 6px;white-space:nowrap;text-align:left;background:#fff}
+table.jy th{background:var(--m-head);cursor:pointer;position:sticky;top:0;z-index:2}
+table.jy tr.flt td{background:#F7F8F6;position:sticky;top:21px;z-index:2}
+table.jy tr.flt input{width:70px;font:inherit;font-size:10px;padding:1px 3px;border:1px solid var(--m-line);border-radius:3px}
+table.jy td.fz,table.jy th.fz{position:sticky;left:0;z-index:3;background:#EEF1F4;font-weight:600}
+table.jy td.dirty{background:#FFF6B3!important}
+table.jy tr.sel td{background:#E3EEFA}
+table.jy td select{font:inherit;font-size:11px}
+table.jy td input.ed{width:70px;font:inherit;font-size:11px;border:none;outline:1px solid #2F6FB3}
+.jy-cnt{color:#52606D;margin-left:auto}
+.jy-cols div{border:1px solid var(--m-line);border-radius:4px;padding:3px 8px;margin:3px 0;background:#fff;cursor:grab;font-size:12px}
+.jy-cols div.drag{opacity:.4}
+</style>
+<script src="tt_jets_yarn_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+const JETS=[{Jet:'Demo jet A1',Type:'Standard',Bore:1.2,Channel:2.0,Process:'DTY',Files:true,Remarks:'Demo'},{Jet:'Demo jet A2',Type:'Standard',Bore:1.4,Channel:2.0,Process:'DTY',Files:false,Remarks:''},
+  {Jet:'Demo jet B1',Type:'Special',Bore:1.6,Channel:2.4,Process:'DTY',Files:true,Remarks:'Demo soft knots'},{Jet:'Demo jet C1',Type:'Standard',Bore:1.8,Channel:3.0,Process:'ATY',Files:false,Remarks:''},
+  {Jet:'Demo jet C2',Type:'Prototype',Bore:2.0,Channel:3.0,Process:'ATY',Files:true,Remarks:'Demo'},{Jet:'Demo jet D1',Type:'Standard',Bore:1.2,Channel:1.8,Process:'AC',Files:false,Remarks:''}];
+const COLS=['Jet','Type','Bore','Channel','Process','Files','Remarks'],NUM=new Set(['Bore','Channel']),INT=new Set([]),FK={Type:['Standard','Special','Prototype'],Process:['DTY','ATY','AC']},BOOL=new Set(['Files']);
+const HEAD={Jet:'Jet',Type:'JetType',Bore:'Air bore (mm)',Channel:'Yarn channel (mm)',Process:'Process',Files:'Files',Remarks:'Remarks'};
+function match(v,f){f=f.trim();if(!f)return true;const s=String(v??'').toLowerCase();if(typeof v==='number'){let m;
+  if((m=f.match(/^(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)$/)))return v>=+m[1]&&v<=+m[2];if((m=f.match(/^(<=|>=|<|>)\s*(\d+(?:\.\d+)?)$/))){const x=+m[2];return m[1]==='<'?v<x:m[1]==='>'?v>x:m[1]==='<='?v<=x:v>=x}}
+  return s.includes(f.toLowerCase())}
+/* table like AdminTable: frozen first column, sort, filter row, FK dropdowns, bool checkboxes, yellow until saved */
+function table(a,o={}){const E=a.el,ui=a.T.ui,w=E('div','m-win');const bar=E('div','jy-bar'),q=E('input');q.placeholder=a.app('mj.search');q.addEventListener('click',e=>e.stopPropagation());
+  const b={};[['reload','mj.reload'],['new','mj.new'],['copy','mj.copy'],['form','mj.edit_form'],['del','mj.delete'],['cols','mj.columns'],['save','mj.save']].forEach(([k,l])=>{b[k]=E('span','m-btn'+(k==='save'?' green':''),a.app(l));bar.append(b[k])});
+  bar.insertBefore(q,bar.firstChild);const cnt=E('span','jy-cnt');bar.append(cnt);const wrap=E('div','jy-wrap'),t=E('table','jy');wrap.append(t);w.append(bar,wrap);
+  const rows=JETS.map(r=>({...r})),orig=JETS.map(r=>({...r}));const flt={};let sort=null,sel=null,cols=COLS.slice();const S={rows,orig,dirty:new Set()};
+  function draw(){t.innerHTML='';const hr=E('tr');cols.forEach((c,i)=>{const h=E('th',i===0?'fz':'',HEAD[c]+(sort&&sort.c===c?(sort.d>0?' ▲':' ▼'):''));h.addEventListener('click',e=>{e.stopPropagation();sort={c,d:sort&&sort.c===c?-sort.d:1};draw();a.now(ui.nowSort)});hr.append(h)});
+    const fr=E('tr','flt');cols.forEach((c,i)=>{const td=E('td',i===0?'fz':''),inp=E('input');inp.placeholder=NUM.has(c)?'<5, 1..3':a.app('adm.filter');inp.value=flt[c]||'';
+      inp.addEventListener('click',e=>e.stopPropagation());inp.addEventListener('change',()=>{flt[c]=inp.value;draw();a.now(ui.nowFilter)});td.append(inp);fr.append(td)});t.append(hr,fr);
+    let list=rows.map((r,i)=>({r,i})).filter(({r})=>(!q.value||(r.Jet+' '+r.Remarks).toLowerCase().includes(q.value.toLowerCase()))&&cols.every(c=>match(r[c],flt[c]||'')));
+    if(sort)list.sort((x,y)=>(NUM.has(sort.c)?x.r[sort.c]-y.r[sort.c]:String(x.r[sort.c]).localeCompare(String(y.r[sort.c])))*sort.d);
+    list.forEach(({r,i})=>{const tr=E('tr',sel===i?'sel':'');cols.forEach((c,ci)=>{const td=E('td',ci===0?'fz':'');const k=i+':'+c;if(S.dirty.has(k))td.classList.add('dirty');
+        if(BOOL.has(c)){const cb=E('input');cb.type='checkbox';cb.checked=!!r[c];cb.disabled=!o.edit;cb.addEventListener('click',e=>{e.stopPropagation();r[c]=cb.checked;mark(i,c)});td.append(cb)}
+        else if(FK[c]&&o.edit){const s=E('select');FK[c].forEach(v=>s.append(Object.assign(E('option',null,v),{value:v})));s.value=r[c];s.addEventListener('click',e=>e.stopPropagation());s.addEventListener('change',()=>{r[c]=s.value;mark(i,c)});td.append(s)}
+        else{td.textContent=r[c];if(o.edit&&ci>0)td.addEventListener('dblclick',e=>{e.stopPropagation();edit(td,i,c)})}
+        tr.append(td)});tr.addEventListener('click',e=>{e.stopPropagation();sel=i;draw();o.onSelect&&o.onSelect(r)});t.append(tr)});
+    cnt.textContent=a.app('mj.count',{n:list.length,total:rows.length});b.save.classList.toggle('off',!S.dirty.size)}
+  function mark(i,c){const k=i+':'+c;if(rows[i][c]===orig[i][c])S.dirty.delete(k);else S.dirty.add(k);draw();a.now(ui.nowDirty)}
+  function edit(td,i,c){const inp=E('input','ed');inp.value=rows[i][c];td.textContent='';td.append(inp);inp.focus();inp.select();
+    const done=ok=>{if(ok){let v=inp.value.trim();if(NUM.has(c)){if(!/^-?\d+(\.\d+)?$/.test(v)){a.now(a.app('mj.err.bad_value')+' '+v);draw();return}v=+v}rows[i][c]=v;mark(i,c)}else draw()};
+    inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')done(true);if(e.key==='Escape')done(false)});inp.addEventListener('blur',()=>done(true));inp.addEventListener('click',e=>e.stopPropagation())}
+  q.addEventListener('input',()=>{draw();a.now(ui.nowSearch)});
+  b.save.addEventListener('click',e=>{e.stopPropagation();if(!S.dirty.size){a.now(ui.nowNothing);return}const n=S.dirty.size;rows.forEach((r,i)=>orig[i]={...r});S.dirty.clear();draw();a.now(a.app('mj.saved',{n}))});
+  draw();a.mock.append(w);return {w,bar,q,b,t,S,draw,setCols:c=>{cols=c;draw()},getCols:()=>cols,sel:()=>sel}}
+
+/* 1 Overview */
+function sOverview(a){const T=table(a);a.spot(T.q,'search',1);a.spot(T.bar,'buttons',2);a.spot(T.t.rows[0].cells[0],'frozen',3);a.spot(T.t.rows[1],'filterrow',4);a.spot(T.bar.querySelector('.jy-cnt'),'count',5);}
+/* 2 Find */
+function sFind(a){const T=table(a);a.spot(T.q,'search',1);a.spot(T.t.rows[1],'filterrow',2);a.spot(T.t.rows[0],'sort',3);a.now(a.T.ui.nowFindStart);}
+/* 3 Edit in the table */
+function sEdit(a){const T=table(a,{edit:true});a.spot(T.b.save,'save',1);
+  const k=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();T.b.save.click();return true}return false};a.keys(k);
+  a.spot(T.t.rows[2].cells[1],'fk',2);a.spot(T.t.rows[2].cells[5],'bool',3);a.spot(T.t.rows[2].cells[2],'num',4);a.now(a.T.ui.nowEditStart);}
+/* 4 Form, new, copy, files, used in */
+function sForm(a){const E=a.el,ui=a.T.ui;let cur=JETS[0];const T=table(a,{onSelect:r=>{cur=r;a.now(a.fmt(ui.nowSelected,{j:r.Jet}))}});
+  const form=(title,r,isNew)=>{const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.style.maxWidth='440px';bx.append(E('h4',null,title));const f=E('div','ml-form');f.style.cssText='display:grid;grid-template-columns:120px 1fr;gap:4px 8px;font-size:12px';
+    COLS.filter(c=>c!=='Files').forEach(c=>{const i=E('input');i.value=c==='Jet'&&isNew==='copy'?'':(r?r[c]:'');i.style.fontSize='12px';i.addEventListener('click',e=>e.stopPropagation());f.append(E('span',null,HEAD[c]),i)});bx.append(f);
+    const fl=E('div','m-card');fl.style.marginTop='8px';fl.append(E('div','m-ct',a.app('mj.files')),E('div','m-hint',isNew==='new'?a.app('mj.files_after_save'):ui.filesDemo));if(isNew!=='new')fl.append(E('span','m-btn',a.app('mj.file_upload')));bx.append(fl);
+    const used=E('div','m-hint',isNew==='new'?'':ui.usedDemo);bx.append(used);const rw=E('div','m-row'),c=E('span','m-btn',a.app('mj.no')),y=E('span','m-btn green',a.app('mj.f_save'));rw.append(c,y);bx.append(rw);dl.append(bx);T.w.style.position='relative';T.w.append(dl);
+    c.onclick=x=>{x.stopPropagation();dl.remove()};y.onclick=x=>{x.stopPropagation();dl.remove();a.now(isNew==='copy'?ui.nowCopySaved:ui.nowFormSaved)};a.spot(fl,'files');a.spot(used,'used')};
+  T.b.new.addEventListener('click',e=>{e.stopPropagation();form(a.app('mj.f_new'),null,'new')});T.b.copy.addEventListener('click',e=>{e.stopPropagation();form(a.app('mj.f_copy',{name:cur.Jet}),cur,'copy');a.now(ui.nowCopy)});
+  T.b.form.addEventListener('click',e=>{e.stopPropagation();form(cur.Jet,cur,'edit')});
+  a.spot(T.b.new,'new',1);a.spot(T.b.copy,'copy',2);a.spot(T.b.form,'form',3);a.spot(T.b.del,'del',4);a.now(ui.nowFormStart);}
+/* 5 Manage Yarn specifics */
+function sYarn(a){const E=a.el,ui=a.T.ui,card=E('div','m-card');card.style.position='relative';card.append(E('div','m-ct',a.app('my.title')));
+  const t=E('table','m-t');t.innerHTML='<thead><tr><th>Yarn</th><th>Material</th><th>Titer</th><th>Filaments</th><th>Colour</th><th>MinStock</th><th>StockKg</th><th>UsedInTrial</th></tr></thead>';const tb=E('tbody');
+  [['PES 167f48 Demo','PES',167,48,'raw white',20,34.5,3],['PA 78f68 Demo','PA',78,68,'black',10,8.2,1]].forEach((r,i)=>{const tr=E('tr');r.forEach((v,j)=>{const td=E('td',null,String(v));if(j===5){td.title=a.app('my.minstock_locked');if(!i)a.spot(td,'minstock')}
+    if(j===7){td.style.cursor='pointer';td.style.textDecoration='underline';if(!i)a.spot(td,'usedin');td.addEventListener('click',e=>{e.stopPropagation();a.explain('usedin');a.now(ui.nowUsed)})}tr.append(td)});tb.append(tr)});t.append(tb);
+  const nb=E('span','m-btn green',a.app('my.new'));nb.style.marginTop='8px';card.append(t,nb);a.mock.append(card);
+  nb.addEventListener('click',e=>{e.stopPropagation();const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('my.new')));const f=E('div');f.style.cssText='display:grid;grid-template-columns:90px 1fr;gap:4px 8px;font-size:12px';
+    const col=E('select');['raw white','black',a.app('my.colour_add')].forEach(x=>col.append(E('option',null,x)));col.addEventListener('click',ev=>ev.stopPropagation());col.addEventListener('change',()=>{if(col.selectedIndex===2)a.now(ui.nowColour)});
+    [['Material','PES'],['Titer','167'],['Filaments','48']].forEach(([l,v])=>{const i=E('input');i.value=v;i.addEventListener('click',ev=>ev.stopPropagation());f.append(E('span',null,l),i)});f.append(E('span',null,'Colour'),col);bx.append(f);
+    const rw=E('div','m-row'),c=E('span','m-btn',a.app('mj.no')),y=E('span','m-btn green',a.app('mj.f_save'));rw.append(c,y);bx.append(rw);dl.append(bx);card.append(dl);a.spot(col,'colour');
+    c.onclick=x=>{x.stopPropagation();dl.remove()};y.onclick=x=>{x.stopPropagation();bx.innerHTML='';bx.append(E('h4',null,a.app('my.dup_title')),E('div',null,a.app('my.dup_similar',{name:'PES 167f48 Demo',id:101,diff:'Colour',same:'Material, Titer, Filaments'})),E('b',null,a.app('my.dup_ask')));
+      const r2=E('div','m-row'),n2=E('span','m-btn',a.app('my.no')),y2=E('span','m-btn green',a.app('my.yes'));r2.append(n2,y2);bx.append(r2);a.explain('dup');a.now(ui.nowDup);
+      n2.onclick=z=>{z.stopPropagation();dl.remove();a.now(ui.nowDupNo)};y2.onclick=z=>{z.stopPropagation();dl.remove();a.now(ui.nowDupYes)}}});
+  a.spot(nb,'newyarn',1);a.now(ui.nowYarnStart);}
+/* 6 Columns */
+function sCols(a){const E=a.el,ui=a.T.ui;const T=table(a);const open=()=>{const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('adm.cols_title')));const list=E('div','jy-cols');let order=T.getCols().slice(),dragI=null;
+    const draw=()=>{list.innerHTML='';order.forEach((c,i)=>{const d=E('div',null,'⋮⋮ '+HEAD[c]);d.draggable=true;d.addEventListener('dragstart',()=>{dragI=i;d.classList.add('drag')});d.addEventListener('dragover',ev=>ev.preventDefault());
+      d.addEventListener('drop',ev=>{ev.preventDefault();const [x]=order.splice(dragI,1);order.splice(i,0,x);draw()});
+      const up=E('span','m-btn','▲');up.style.cssText='font-size:9px;padding:0 4px;margin-left:6px';up.addEventListener('click',ev=>{ev.stopPropagation();if(i>0){[order[i-1],order[i]]=[order[i],order[i-1]];draw()}});d.append(up);list.append(d)})};draw();
+    const rw=E('div','m-row'),c=E('span','m-btn',a.app('mj.no')),y=E('span','m-btn green',a.app('adm.cols_save'));rw.append(c,y);bx.append(list,rw);dl.append(bx);T.w.style.position='relative';T.w.append(dl);
+    c.onclick=x=>{x.stopPropagation();dl.remove()};y.onclick=x=>{x.stopPropagation();dl.remove();order=[order.filter(c=>c==='Jet')[0]||order[0],...order.filter(c=>c!=='Jet')];T.setCols(order);a.now(ui.nowColsSaved)}};
+  T.b.cols.addEventListener('click',e=>{e.stopPropagation();open()});a.spot(T.b.cols,'cols',1);a.spot(T.t,'copytab',2);
+  a.appButton('▶ '+a.app('nav./admin/jets'),'/admin/jets');a.appButton('▶ '+a.app('nav./admin/yarn'),'/admin/yarn');a.now(ui.nowColsStart);}
+TUT.start({scenes:[sOverview,sFind,sEdit,sForm,sYarn,sCols]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
