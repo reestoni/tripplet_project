@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Chart &amp; Dashboards</title>
+<!-- TrippleT tutorial "Smart Chart & Dashboards" (area "tripplet", group Auswerten, web only). The dashboard surface is the desktop page
+     ui/smart_dashboard_html.py in an iframe (English in every language), the frame and dialogs are React (4 languages) - the mock keeps
+     that split. Engine tutorial.js + tutorial.css, texts in tt_smart_chart_texts.js. Invented demo trials, simplified charts and fairness.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.sc-top{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding:6px 8px;background:#fff;border-bottom:1px solid var(--m-line);font-size:11px;border-radius:6px 6px 0 0}
+.sc-top .m-btn{font-size:11px;padding:2px 7px}
+.sc-count{background:#E9F6E9;border:1px solid #39A650;border-radius:5px;padding:4px 8px;font-size:12px;margin:6px 8px}
+.sc-count b{font-size:15px;color:#1D983A}
+.sc-lay{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px;gap:6px;padding:0 8px 8px}
+.sc-pane{border:1px solid var(--m-line);border-radius:5px;background:#fff;padding:5px;font-size:11px;min-height:200px}
+.sc-pane h5{margin:0 0 4px;font-size:11px;color:#3E4C59}
+.sc-vis{border:1px solid var(--m-line);border-radius:5px;background:#fff;padding:4px 6px;position:relative}
+.sc-vis.sel{outline:2px solid #39A650}
+.sc-vt{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;margin-bottom:2px}
+.sc-dot{display:inline-block;width:10px;height:10px;border-radius:50%;cursor:pointer;margin-left:6px}
+.sc-page{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sc-tabs{display:flex;gap:3px;font-size:11px;margin-top:6px}.sc-tabs span{border:1px solid var(--m-line);border-radius:4px 4px 0 0;padding:1px 8px}.sc-tabs span.on{background:#fff;font-weight:700}
+.sc-chip{display:inline-flex;gap:4px;align-items:center;border:1px solid #39A650;border-radius:10px;padding:0 7px;margin:2px;background:#F1FAF2}
+.sc-chip i{font-style:normal;cursor:pointer;color:#D6453D}
+.sc-field{padding:2px 4px;border-radius:3px;cursor:pointer}.sc-field:hover{background:#EEF4FB}
+.sc-well{border:1px dashed #9AA5B1;border-radius:3px;padding:2px 4px;margin:2px 0;min-height:18px}
+.sc-well b{color:#7B8794;font-weight:400}
+.sc-types span{display:inline-block;border:1px solid var(--m-line);border-radius:3px;padding:1px 5px;margin:1px;cursor:pointer}.sc-types span.on{background:#2F6FB3;color:#fff}
+.sc-slicer label{display:flex;justify-content:space-between;gap:6px;font-size:11px;cursor:pointer}
+.sc-hist{display:flex;align-items:flex-end;gap:2px;height:60px;margin:6px 0}.sc-hist div{flex:1;background:#CBD2D9}.sc-hist div.in{background:#39A650}
+.sc-dlg .m-dbox{max-width:460px;width:100%}
+.sc-grp{font-weight:700;margin-top:4px}
+svg.sc text{font:9px var(--font-body);fill:#52606D}
+svg.sc rect.b{cursor:pointer}
+.sc-list td{text-align:left!important}
+</style>
+<script src="tt_smart_chart_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+/* 48 invented trials */
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const TRIALS=Array.from({length:48},(_,i)=>{const mat=i%3?'PES':'PA',m=['Demo DTY 1','Demo DTY 2','Demo ATY 1'][i%3],j=['Demo jet A','Demo jet B','Demo jet C'][(i>>1)%3],tit=Math.round((mat==='PES'?60:40)+rnd()*120),
+  fil=[24,34,36,48,68][i%5],p=+(3.5+rnd()*2.5).toFixed(1);return {i,s:'DEMO-01'+String(20+(i>>2)).padStart(2,'0'),t:'V'+String(i%4+1).padStart(3,'0'),mat,m,j,tit,fil,p,
+  fpm:Math.round(60+p*8+(j==='Demo jet B'?12:0)+rnd()*15),st:Math.round(65+(j==='Demo jet C'?10:0)+rnd()*15)}});
+const F={mat:'Material',m:'Machine',j:'Jet',tit:'End titer (dtex)',fil:'Filaments',p:'Air Pressure (bar)',fpm:'Intermingling Points (FP/m)',st:'Stability (%)'};
+const NUM=['tit','fil','p','fpm','st'],TXT=['mat','m','j'];
+const COL={'Demo jet A':'#2F6FB3','Demo jet B':'#E07B39','Demo jet C':'#1D983A','Demo DTY 1':'#2F6FB3','Demo DTY 2':'#E07B39','Demo ATY 1':'#1D983A',PES:'#2F6FB3',PA:'#E07B39'};
+function countBox(a,rows){const E=a.el,b=E('div','sc-count');const s=new Set(rows.map(r=>r.s)).size,m=new Set(rows.map(r=>r.m)).size,j=new Set(rows.map(r=>r.j)).size;
+  b.append(E('b',null,String(rows.length)),' '+a.app('sc.match',{s,m,j}));return b}
+function topbar(a){const E=a.el,t=E('div','sc-top'),b={};[['new','sc.new'],['open','sc.openView'],['save','sc.saveView'],['share','sc.share']].forEach(([k,l])=>{b[k]=E('span','m-btn',a.app(l));t.append(b[k])});
+  b.excel=E('span','m-btn','Excel');b.reload=E('span','m-btn','↻ '+a.app('sc.reload'));b.pdf=E('span','m-btn','PDF');t.append(b.excel,b.reload,b.pdf);return {t,b}}
+/* bar chart: mean of y per x (optional highlight) / points */
+function vis(a,o){const ns='http://www.w3.org/2000/svg',W=300,H=140,L=30,B=26,svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','sc');svg.style.width='100%';
+  const el=(t,at,tx)=>{const e=document.createElementNS(ns,t);Object.entries(at).forEach(([k,v])=>e.setAttribute(k,v));if(tx!=null)e.textContent=tx;svg.append(e);return e};
+  const rows=o.rows;el('line',{x1:L,y1:H-B,x2:W-4,y2:H-B,stroke:'#9AA5B1'});
+  if(o.type==='points'&&o.x&&o.y){const xs=rows.map(r=>r[o.x]),ys=rows.map(r=>r[o.y]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    rows.forEach(r=>{const hl=!o.hl||o.hl(r);el('circle',{cx:L+(W-L-8)*(r[o.x]-x0)/((x1-x0)||1),cy:H-B-6-(H-B-14)*(r[o.y]-y0)/((y1-y0)||1),r:3,fill:o.leg?COL[r[o.leg]]:'#2F6FB3',opacity:hl?.9:.15})});
+    el('text',{x:W/2,y:H-6,'text-anchor':'middle'},F[o.x]);return svg}
+  if(o.type==='card'){el('text',{x:W/2,y:70,'text-anchor':'middle',style:'font-size:34px;fill:#1F2933'},o.y?String(Math.round(rows.reduce((p,r)=>p+r[o.y],0)/Math.max(1,rows.length))):String(rows.length));
+    el('text',{x:W/2,y:96,'text-anchor':'middle'},o.y?'Average of '+F[o.y]:'Count of trials');return svg}
+  if(!o.x){el('text',{x:W/2,y:H/2,'text-anchor':'middle'},o.empty||'');return svg}
+  const groups=[...new Set(rows.map(r=>r[o.x]))].sort();const gw=(W-L-8)/Math.max(1,groups.length);const vals=g=>rows.filter(r=>r[o.x]===g);
+  const mean=g=>{const v=vals(g);return o.y?v.reduce((p,r)=>p+r[o.y],0)/Math.max(1,v.length):v.length};const max=Math.max(...groups.map(mean))*1.15||1;
+  groups.forEach((g,i)=>{const v=mean(g),h=(H-B-8)*v/max,x=L+i*gw+gw*.15;const on=!o.sel||o.sel===g;
+    const r=el('rect',{x,y:H-B-h,width:gw*.7,height:h,fill:o.leg?COL[g]||'#2F6FB3':'#2F6FB3',opacity:on?1:.25,class:'b'});r.addEventListener('click',e=>{e.stopPropagation();o.onBar&&o.onBar(g)});
+    el('text',{x:x+gw*.35,y:H-B+11,'text-anchor':'middle'},String(g).replace('Demo ',''))});
+  el('text',{x:4,y:10},o.y?F[o.y]:'Count of trials');return svg}
+
+/* 1 Overview */
+function sOverview(a){const E=a.el,w=E('div','m-win'),T=topbar(a);w.append(T.t);const cb=countBox(a,TRIALS);w.append(cb);const lay=E('div','sc-lay');
+  const page=E('div');const pg=E('div','sc-page');const v1=E('div','sc-vis'),v2=E('div','sc-vis');
+  const t1=E('div','sc-vt');t1.append(E('span',null,'Stability by jet'));const d1=E('span','sc-dot');d1.style.background='#1D983A';t1.append(d1);v1.append(t1,vis(a,{rows:TRIALS,type:'bars',x:'j',y:'st',leg:true}));
+  const t2=E('div','sc-vt');t2.append(E('span',null,'Trials'));v2.append(t2,vis(a,{rows:TRIALS,type:'card'}));pg.append(v1,v2);
+  const tabs=E('div','sc-tabs');['Page 1','Page 2','+'].forEach((x,i)=>tabs.append(E('span',i?'':'on',x)));page.append(pg,tabs);
+  const fp=E('div','sc-pane');fp.append(E('h5',null,'Filters'),E('div','m-hint',a.app('sc.f.scope.all')),E('span','sc-chip','Material: PES'),E('div','m-hint','+ '+a.app('sc.f.add')));
+  const vp=E('div','sc-pane');vp.append(E('h5',null,'Visualizations'),E('div','sc-types','▮ ⁘ ▭ ◔ ▦ ☰'),E('h5',null,'Fields'),E('div',null,'▸ Yarn'),E('div',null,'▸ Jet'),E('div',null,'▸ Machine'),E('div',null,'▸ Lab'));
+  lay.append(page,fp,vp);w.append(lay);a.mock.append(w);
+  a.spot(T.t,'top',1);a.spot(cb,'count',2);a.spot(pg,'page',3);a.spot(d1,'fair',4);a.spot(tabs,'tabs',5);a.spot(fp,'filters',6);a.spot(vp,'visfields',7);}
+/* 2 Find trials (interactive filters) */
+function sFind(a){const E=a.el,ui=a.T.ui,w=E('div','m-win m-pos');const flt={};let cb=countBox(a,TRIALS);w.append(cb);const chips=E('div');chips.style.margin='0 8px';const add=E('span','m-btn','+ '+a.app('sc.f.add'));add.style.margin='0 8px 8px';
+  w.append(chips,add);a.mock.append(w);
+  const rows=()=>TRIALS.filter(r=>Object.entries(flt).every(([k,f])=>f.vals?f.vals.includes(r[k]):(r[k]>=f.min&&r[k]<=f.max)));
+  function redraw(){const nb=countBox(a,rows());w.replaceChild(nb,cb);cb=nb;a.spot(cb,'count');chips.innerHTML='';Object.entries(flt).forEach(([k,f])=>{const c=E('span','sc-chip',F[k]+': '+(f.vals?f.vals.join(', '):`${f.min} – ${f.max}`));const x=E('i',null,'×');
+      x.addEventListener('click',e=>{e.stopPropagation();delete flt[k];redraw();a.now(ui.nowRemoved)});c.append(x);chips.append(c)})}
+  add.addEventListener('click',e=>{e.stopPropagation();dialog()});
+  function dialog(){const dl=E('div','m-dialog sc-dlg'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('sc.f.add')));const g=E('div');g.style.cssText='display:grid;grid-template-columns:130px 1fr;gap:10px';
+    const left=E('div');const q=E('input');q.placeholder=a.app('sc.f.searchField');q.style.cssText='width:100%;font-size:11px';q.addEventListener('click',e=>e.stopPropagation());left.append(q);const list=E('div');left.append(list);
+    const right=E('div');right.append(E('div','m-hint',ui.chooseField));let pick=null;
+    const groups=[['Yarn',['mat','tit','fil']],['Jet',['j']],['Machine',['m','p']],['Lab',['fpm','st']]];
+    const drawList=()=>{list.innerHTML='';const s=q.value.toLowerCase();groups.forEach(([gn,ks])=>{const vis=ks.filter(k=>!s||F[k].toLowerCase().includes(s));if(!vis.length)return;list.append(E('div','sc-grp',gn));
+      vis.forEach(k=>{const d=E('div','sc-field',F[k]);d.addEventListener('click',e=>{e.stopPropagation();choose(k)});list.append(d)})})};q.addEventListener('input',drawList);drawList();
+    function choose(k){pick={k};right.innerHTML='';right.append(E('b',null,F[k]));const base=TRIALS.filter(r=>Object.entries(flt).every(([kk,f])=>kk===k||(f.vals?f.vals.includes(r[kk]):(r[kk]>=f.min&&r[kk]<=f.max))));
+      const hits=E('div','m-hint');
+      if(TXT.includes(k)){const vals=[...new Set(base.map(r=>r[k]))].sort();pick.vals=[];vals.forEach(v=>{const l=E('label');l.style.display='block';const c=E('input');c.type='checkbox';c.addEventListener('click',e=>{e.stopPropagation();
+          pick.vals=c.checked?[...pick.vals,v]:pick.vals.filter(x=>x!==v);upd()});l.append(c,` ${v} (${base.filter(r=>r[k]===v).length})`);right.append(l)})}
+      else{const vs=base.map(r=>r[k]);const mn=Math.floor(Math.min(...vs)),mx=Math.ceil(Math.max(...vs));pick.min=mn;pick.max=mx;const h=E('div','sc-hist');const N=12;const bins=Array(N).fill(0);vs.forEach(v=>bins[Math.min(N-1,Math.floor((v-mn)/((mx-mn)||1)*N))]++);
+        const bm=Math.max(...bins);const bars=bins.map((c,i)=>{const d=E('div');d.style.height=(4+56*c/bm)+'px';h.append(d);return d});right.append(h);
+        const r=E('div','fw-row');r.style.cssText='display:flex;gap:4px;font-size:11px';const f=E('input'),t=E('input');f.value=mn;t.value=mx;[f,t].forEach(x=>{x.style.width='54px';x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('input',()=>{pick.min=+f.value;pick.max=+t.value;upd()})});
+        r.append(a.app('sc.f.from'),f,a.app('sc.f.to'),t);right.append(r);pick.bars=bars;pick.mn=mn;pick.mx=mx}
+      right.append(hits);
+      function upd(){const n=base.filter(r=>pick.vals?pick.vals.includes(r[k]):(r[k]>=pick.min&&r[k]<=pick.max)).length;hits.textContent=a.app('sc.f.hits',{n,what:F[k],base:base.length});
+        if(pick.bars)pick.bars.forEach((d,i)=>{const lo=pick.mn+(pick.mx-pick.mn)*i/12,hi=pick.mn+(pick.mx-pick.mn)*(i+1)/12;d.classList.toggle('in',hi>pick.min&&lo<pick.max)})}
+      upd();a.now(ui.nowField)}
+    g.append(left,right);bx.append(g);const rw=E('div','m-row'),c=E('span','m-btn',a.app('sc.cancel')),y=E('span','m-btn green',a.app('sc.f.add'));rw.append(c,y);bx.append(rw);dl.append(bx);w.append(dl);
+    c.onclick=e=>{e.stopPropagation();dl.remove()};y.onclick=e=>{e.stopPropagation();if(!pick||(pick.vals&&!pick.vals.length)){a.now(ui.nowPick);return}
+      flt[pick.k]=pick.vals?{vals:pick.vals}:{min:pick.min,max:pick.max};dl.remove();redraw();a.now(ui.nowAdded)}}
+  a.spot(cb,'count',1);a.spot(add,'add',2);a.now(ui.nowFindStart);}
+/* 3 Build a visual (interactive) */
+function sBuild(a){const E=a.el,ui=a.T.ui,w=E('div','m-win'),lay=E('div','sc-lay');lay.style.paddingTop='8px';const o={type:'bars',x:null,y:null,leg:null};
+  const v=E('div','sc-vis sel'),vt=E('div','sc-vt','Visual'),body=E('div');v.append(vt,body);
+  const vp=E('div','sc-pane'),types=E('div','sc-types');[['bars','▮ Bars'],['points','⁘ Points'],['card','▭ Card']].forEach(([k,l])=>{const s=E('span',k==='bars'?'on':'',l);s.addEventListener('click',e=>{e.stopPropagation();o.type=k;[...types.children].forEach(x=>x.classList.toggle('on',x===s));draw();a.now(ui.nowType)});types.append(s)});
+  const wells={};vp.append(E('h5',null,'Visualizations'),types);[['x','X axis'],['y','Y axis'],['leg','Legend']].forEach(([k,l])=>{const d=E('div','sc-well');wells[k]=d;d.addEventListener('click',e=>{e.stopPropagation();o[k]=null;draw()});vp.append(d)});
+  const fp=E('div','sc-pane');fp.append(E('h5',null,'Fields'));Object.keys(F).forEach(k=>{const d=E('div','sc-field',(NUM.includes(k)?'Σ ':'Aa ')+F[k]);d.addEventListener('click',e=>{e.stopPropagation();
+      const slot=NUM.includes(k)&&!o.y?'y':(!o.x?'x':(!o.leg&&TXT.includes(k)?'leg':(NUM.includes(k)?'y':'x')));o[slot]=k;draw();a.now(a.fmt(ui.nowWell,{f:F[k]}))});fp.append(d)});
+  function draw(){[['x','X axis'],['y','Y axis'],['leg','Legend']].forEach(([k,l])=>{wells[k].innerHTML='';wells[k].append(E('b',null,l+': '),o[k]?F[o[k]]+' ✕':'')});
+    body.innerHTML='';body.append(vis(a,{rows:TRIALS,type:o.type,x:o.x,y:o.y,leg:o.leg||(o.type==='bars'&&o.x==='j'),empty:ui.emptyVisual}));vt.textContent=o.y?(F[o.y]+(o.x?' by '+F[o.x]:'')):'Visual'}
+  lay.append(v,vp,fp);w.append(lay);a.mock.append(w);draw();
+  a.spot(types,'types',1);a.spot(fp,'fields',2);a.spot(wells.x,'wells',3);a.spot(v,'visual',4);a.now(ui.nowBuild);}
+/* 4 Slicer and click to highlight (interactive) */
+function sSlice(a){const E=a.el,ui=a.T.ui,w=E('div','m-win'),pg=E('div','sc-page');pg.style.padding='8px';let picked=new Set(),sel=null;
+  const sl=E('div','sc-vis'),v1=E('div','sc-vis'),v2=E('div','sc-vis'),v3=E('div','sc-vis');pg.append(sl,v1,v2,v3);w.append(pg);a.mock.append(w);
+  sl.append(E('div','sc-vt','Slicer · Machine'));const box=E('div','sc-slicer');sl.append(box);
+  ['Demo DTY 1','Demo DTY 2','Demo ATY 1'].forEach(m=>{const l=E('label'),c=E('input');c.type='checkbox';c.addEventListener('click',e=>{e.stopPropagation();c.checked?picked.add(m):picked.delete(m);draw();a.now(ui.nowSlicer)});
+    const n=E('span','m-hint',String(TRIALS.filter(r=>r.m===m).length));const s=E('span');s.append(c,' '+m);l.append(s,n);box.append(l)});
+  function draw(){const rows=TRIALS.filter(r=>!picked.size||picked.has(r.m));
+    v1.innerHTML='';v1.append(E('div','sc-vt','FP/m by jet'),vis(a,{rows,type:'bars',x:'j',y:'fpm',leg:true,sel,onBar:g=>{sel=sel===g?null:g;draw();a.now(sel?a.fmt(ui.nowClick,{g}):ui.nowUnclick)}}));
+    v2.innerHTML='';v2.append(E('div','sc-vt','Stability vs pressure'),vis(a,{rows,type:'points',x:'p',y:'st',leg:'j',hl:sel?(r=>r.j===sel):null}));
+    v3.innerHTML='';v3.append(E('div','sc-vt','Trials'),vis(a,{rows:sel?rows.filter(r=>r.j===sel):rows,type:'card'}))}
+  draw();a.spot(sl,'slicer',1);a.spot(v1,'click',2);a.spot(v2,'grey',3);a.spot(v3,'card',4);a.now(ui.nowSliceStart);}
+/* 5 Fair comparison and focus */
+function sFair(a){const E=a.el,ui=a.T.ui,w=E('div','m-win m-pos'),pg=E('div');pg.style.padding='8px';w.append(pg);a.mock.append(w);
+  const v=E('div','sc-vis'),vt=E('div','sc-vt'),title=E('span',null,'Stability by machine'),dot=E('span','sc-dot'),foc=E('span','m-btn','⤢');foc.style.cssText='font-size:10px;padding:0 4px';dot.style.background='#e0a800';
+  const r=E('span');r.append(dot,' ',foc);vt.append(title,r);v.append(vt,vis(a,{rows:TRIALS,type:'bars',x:'m',y:'st',leg:true}));pg.append(v);
+  dot.addEventListener('click',e=>{e.stopPropagation();const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('sc.fair.title')));const t=E('table','m-t sc-list');
+      t.innerHTML='<thead><tr><th>Condition</th><th>Imbalance</th><th>Effect on Y</th><th></th></tr></thead>';const tb=E('tbody');ui.fairRows.forEach(([c,i,ef,lv])=>{const tr=E('tr');const d=E('span','sc-dot');d.style.background={g:'#2e9e4f',a:'#e0a800',r:'#d64545'}[lv];const td=E('td');td.append(d);tr.append(E('td',null,c),E('td',null,i),E('td',null,ef),td);tb.append(tr)});t.append(tb);
+      const rw=E('div','m-row'),fx=E('span','m-btn',a.app('sc.fair.fix')),ok=E('span','m-btn green',a.app('sc.ok'));rw.append(fx,ok);bx.append(t,E('div','m-hint',ui.fairNote),rw);dl.append(bx);w.append(dl);
+      ok.onclick=x=>{x.stopPropagation();dl.remove()};fx.onclick=x=>{x.stopPropagation();dl.remove();a.now(ui.nowFix)};a.explain('fair')});
+  foc.addEventListener('click',e=>{e.stopPropagation();const t=E('table','m-t sc-list');t.style.marginTop='8px';t.innerHTML='<thead><tr><th>Series</th><th>Trial</th><th>Machine</th><th>Stability (%)</th></tr></thead>';
+    const tb=E('tbody');TRIALS.slice(0,6).forEach(r=>{const tr=E('tr');tr.append(E('td',null,r.s),E('td',null,r.t),E('td',null,r.m),E('td',null,String(r.st)));tr.addEventListener('dblclick',x=>{x.stopPropagation();a.now(a.fmt(ui.nowOpenTrial,{t:r.s+' '+r.t}))});tb.append(tr)});
+    t.append(tb);if(pg.querySelector('table'))pg.querySelector('table').remove();pg.append(t);a.explain('focus');a.now(ui.nowFocus)});
+  a.spot(dot,'fair',1);a.spot(foc,'focus',2);a.now(ui.nowFairStart);}
+/* 6 Save, share, Dashboards page */
+function sShare(a){const E=a.el,ui=a.T.ui,w=E('div','m-win m-pos'),T=topbar(a);w.append(T.t);const body=E('div','m-body');w.append(body);a.mock.append(w);
+  const dash=E('div','m-card');dash.append(E('div','m-ct','📊 '+a.app('nav./tools/dashboards')));const q=E('input');q.placeholder=a.app('dsb.search');q.style.cssText='width:100%;font-size:11px';q.addEventListener('click',e=>e.stopPropagation());dash.append(q);
+  [['Demo jet comparison',ui.mine],['Demo lab overview',a.app('sc.v.by',{name:'Kim Demo'})]].forEach(([n,b])=>{const d=E('div','sc-field');d.append(E('b',null,n),' ',E('span','m-hint',b));dash.append(d)});
+  const ed=E('span','m-btn',a.app('dsb.edit'));ed.style.marginTop='6px';dash.append(ed);body.append(dash);
+  const modal=(title,rows,btn,msg)=>{const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,title));rows.forEach(r=>bx.append(r));const rw=E('div','m-row'),c=E('span','m-btn',a.app('sc.cancel')),y=E('span','m-btn green',btn);rw.append(c,y);bx.append(rw);dl.append(bx);w.append(dl);
+    c.onclick=e=>{e.stopPropagation();dl.remove()};y.onclick=e=>{e.stopPropagation();dl.remove();a.now(msg)}};
+  const inp=v=>{const i=E('input');i.value=v;i.style.cssText='width:100%;font-size:12px;margin:4px 0';i.addEventListener('click',e=>e.stopPropagation());return i};
+  const cb=l=>{const x=E('label');x.style.display='block';const c=E('input');c.type='checkbox';c.addEventListener('click',e=>e.stopPropagation());x.append(c,' '+l);return x};
+  T.b.save.addEventListener('click',e=>{e.stopPropagation();modal(a.app('sc.v.saveTitle'),[inp(ui.viewName),cb(a.app('sc.v.shareAll')),E('div','m-hint',a.app('sc.v.saveHint'))],a.app('sc.save'),ui.nowSaved)});
+  T.b.share.addEventListener('click',e=>{e.stopPropagation();modal(a.app('sc.share'),[cb(a.app('sc.s.everybody')),E('div',null,a.app('sc.s.people')+': Kim Demo — '+a.app('sc.s.canView')+' / '+a.app('sc.s.canEdit'))],a.app('sc.save'),ui.nowShared)});
+  T.b.pdf.addEventListener('click',e=>{e.stopPropagation();modal('PDF',[cb(a.app('sc.pdfThis')),cb(a.app('sc.pdfAll',{n:2}))],'OK',ui.nowPdf)});
+  a.spot(T.b.save,'save',1);a.spot(T.b.share,'share',2);a.spot(T.b.pdf,'pdf',3);a.spot(dash,'dash',4);a.spot(ed,'edit',5);
+  a.appButton('▶ Smart Chart','/tools/smart-chart');a.appButton('▶ '+a.app('nav./tools/dashboards'),'/tools/dashboards');}
+TUT.start({scenes:[sOverview,sFind,sBuild,sSlice,sFair,sShare]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>

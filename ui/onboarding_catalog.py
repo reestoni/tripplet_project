@@ -231,6 +231,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_smart_chart",
+        category="tt_evaluation",
+        web_only=True,
+        title={"en": "Smart Chart & Dashboards", "de": "Smart Chart & Dashboards", "es": "Smart Chart y Dashboards", "zh": "Smart Chart 和 Dashboards"},
+        summary={"en": "Tutorial: find trials with filters, build a visual, slicers and click highlighting, fair comparison and focus, save, share and the Dashboards page.",
+                 "de": "Tutorial: Versuche mit Filtern finden, ein Visual bauen, Slicer und Hervorheben per Klick, fairer Vergleich und Focus, speichern, teilen und die Seite Dashboards.",
+                 "es": "Tutorial: encontrar ensayos con filtros, crear un visual, segmentadores y resaltar con clic, comparación justa y Focus, guardar, compartir y la página Dashboards.",
+                 "zh": "教程：用筛选查找试验、创建视觉对象、切片器和点击突出显示、公平比较和 Focus、保存、共享以及 Dashboards 页面。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
