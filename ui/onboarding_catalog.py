@@ -163,6 +163,17 @@ MODULES: List[Module] = [
         minutes=6,
     ),
     Module(
+        key="tt_backlog",
+        category="tt_experiments",
+        web_only=True,
+        title={"en": "Backlog", "de": "Backlog", "es": "Backlog", "zh": "Backlog"},
+        summary={"en": "Tutorial: columns and cards, dragging (practice), who may move where, several cards, right-click menu, search and archive.",
+                 "de": "Tutorial: Spalten und Karten, Ziehen (Übung), wer darf wohin, mehrere Karten, Rechtsklick-Menü, Suche und Archiv.",
+                 "es": "Tutorial: columnas y tarjetas, arrastrar (práctica), quién puede mover a dónde, varias tarjetas, menú de clic derecho, búsqueda y archivo.",
+                 "zh": "教程：列和卡片、拖动（练习）、谁可以移到哪里、多张卡片、右键菜单、搜索和归档。"},
+        minutes=6,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
