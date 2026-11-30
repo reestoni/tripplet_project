@@ -883,9 +883,12 @@ def backfill_existing(dry_run: bool = True) -> Dict[str, int]:
     trial series of its experiments. Status: Approved/Experiment -> approved v1, Denied -> denied, else open.
     Nothing in the existing tables is changed."""
     _need_tables()
+    from db.connection import get_columns_map
+    cols = get_columns_map("tblExperimentRequests")       # older schemas (dev) have no change / version columns
+    live = "".join(f"r.{c} IS NULL AND " for c in ("ChangeOfRequestID", "PriorVersionOfID") if c.lower() in cols)
     brackets = _fetch(
         "SELECT r.* FROM tblExperimentRequests r "
-        f"WHERE r.ChangeOfRequestID IS NULL AND r.PriorVersionOfID IS NULL AND r.RequestStatus IS NOT NULL "
+        f"WHERE {live}r.RequestStatus IS NOT NULL "
         f"AND NOT EXISTS (SELECT 1 FROM {T_SR} s WHERE s.ExperimentRequestID = r.ID) ORDER BY r.ID")
     stats = {"brackets": len(brackets), "series_requests": 0, "linked_series": 0}
     for b in brackets:
