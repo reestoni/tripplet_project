@@ -728,7 +728,7 @@ def approve_versions(user: dict, version_ids: Sequence[int], *, notify: bool = T
     """Superuser: take proposals over - the series request gets the proposed values and version number."""
     if not is_superuser(user):
         raise SeriesRequestError("no_right", "Only superusers approve changes.")
-    labels, request_id = [], None
+    labels, request_id, touched = [], None, []
     for vid in version_ids:
         rows = _fetch(f"SELECT * FROM {T_VER} WHERE ID = ? AND State = 'proposed'", [int(vid)])
         if not rows:
@@ -744,6 +744,10 @@ def approve_versions(user: dict, version_ids: Sequence[int], *, notify: bool = T
               [int(v["Major"]), int(v["Minor"]), int(vid), int(r["ID"])])
         labels.append(version_label(r["Code"], v["Major"], v["Minor"]))
         request_id = int(r["ExperimentRequestID"])
+        touched.append(int(r["ID"]))
+    if labels and request_id:
+        _notify_lab(user, touched, f"Request '{_request_title(request_id)}': new version {', '.join(labels)} - "
+                                   "check before the next series")
     if notify and labels and request_id:
         _notify(user, request_id, "change approved: " + ", ".join(labels))
     return labels
@@ -795,6 +799,8 @@ def close(user: dict, sr_id: int, outcome: str, note: str = "") -> None:
           [outcome, _txt(note, NOTES_MAX, "note"), _uid(user), _uid(user), int(sr_id)])
     _exec(f"DELETE FROM {T_VER} WHERE SeriesRequestID = ? AND State = 'proposed'", [int(sr_id)])
     _notify(user, int(r["ExperimentRequestID"]), f"{r['Code']} closed ({outcome.replace('_', ' ')})")
+    _notify_lab(user, [int(sr_id)], f"Request '{_request_title(int(r['ExperimentRequestID']))}': {r['Code']} closed "
+                                    f"({outcome.replace('_', ' ')})")
 
 
 def reopen(user: dict, sr_id: int) -> None:
@@ -833,6 +839,42 @@ def reorder(user: dict, request_id: int, sr_ids: Sequence[int]) -> None:
 def _notify(user: dict, request_id: int, message: str) -> None:
     from db import experiment_requests as er
     er.notify_owner_of_request(user, request_id, message)
+
+
+LAB_NOTIFICATION_TYPE = "series_request"
+
+
+def _notify_lab(user: dict, sr_ids: Sequence[int], message: str) -> int:
+    """Bell for the lab: the backlog owner of every series linked to these series requests (one message per owner,
+    on their newest such series; never the actor). Best effort."""
+    ids = [int(i) for i in sr_ids]
+    if not ids:
+        return 0
+    try:
+        ph = ",".join("?" * len(ids))
+        rows = _fetch(f"SELECT ts.BacklogOwner AS uid, MAX(ts.ID) AS sid FROM {T_LINK} l JOIN tblTrialSeries ts "
+                      f"ON ts.ID = l.TrialSeriesID WHERE l.SeriesRequestID IN ({ph}) AND ts.BacklogOwner IS NOT NULL "
+                      f"GROUP BY ts.BacklogOwner", ids)
+        from ui.notifications import create_series_message_notification
+    except Exception:
+        return 0
+    n = 0
+    for r in rows:
+        if str(r["uid"]) == str(_uid(user)):
+            continue
+        try:
+            n += int(bool(create_series_message_notification(r["uid"], r["sid"], message, LAB_NOTIFICATION_TYPE)))
+        except Exception:
+            pass
+    return n
+
+
+def _request_title(request_id: int) -> str:
+    try:
+        r = _fetch("SELECT Titel FROM tblExperimentRequests WHERE ID = ?", [int(request_id)])
+        return (str(r[0].get("Titel") or "").strip() if r else "") or f"#{request_id}"
+    except Exception:
+        return f"#{request_id}"
 
 
 # ── existing data (tools/series_requests_migration.py apply-data) ─────────
@@ -883,3 +925,43 @@ def delete_all_for_request(request_id: int) -> None:
         _exec(f"DELETE FROM {T_LINK} WHERE SeriesRequestID IN ({ph})", ids)
         _exec(f"DELETE FROM {T_VER} WHERE SeriesRequestID IN ({ph})", ids)
         _exec(f"DELETE FROM {T_SR} WHERE ID IN ({ph})", ids)
+
+
+def summaries_for_requests(request_ids: Sequence[int]) -> Dict[int, Dict[str, int]]:
+    """Lists (My Requests): {request id: {"total", "active", "closed", "achieved", "open", "pending", "done"}} in two
+    queries - only brackets that have series requests appear."""
+    ids = sorted({int(i) for i in request_ids if i not in (None, "")})
+    if not ids or not tables_ready():
+        return {}
+    out: Dict[int, Dict[str, int]] = {}
+    for chunk in range(0, len(ids), 800):
+        part = ids[chunk:chunk + 800]
+        ph = ",".join("?" * len(part))
+        rows = _fetch(f"SELECT s.ID, s.ExperimentRequestID AS R, s.Status, s.Outcome, "
+                      f"(SELECT COUNT(*) FROM {T_VER} v WHERE v.SeriesRequestID = s.ID AND v.State = 'proposed') AS P "
+                      f"FROM {T_SR} s WHERE s.ExperimentRequestID IN ({ph})", part)
+        for r in rows:
+            o = out.setdefault(int(r["R"]), {"total": 0, "active": 0, "closed": 0, "achieved": 0, "open": 0, "pending": 0})
+            st = r.get("Status") or "open"
+            o["total"] += 1
+            o["active"] += st != "denied"
+            o["closed"] += st == "closed"
+            o["achieved"] += st == "closed" and r.get("Outcome") == "achieved"
+            o["open"] += st == "open"
+            o["pending"] += int(r.get("P") or 0) > 0
+    for o in out.values():
+        o["done"] = int(o["active"] > 0 and o["closed"] == o["active"])
+    return out
+
+
+def stamp_map() -> Dict[int, str]:
+    """{series id: "B v2"} of every linked series in one query (Backlog, All Experiments)."""
+    if not tables_ready():
+        return {}
+    try:
+        rows = _fetch(f"SELECT l.TrialSeriesID, s.Code, v.Major, v.Minor FROM {T_LINK} l "
+                      f"JOIN {T_SR} s ON s.ID = l.SeriesRequestID LEFT JOIN {T_VER} v ON v.ID = l.VersionID")
+    except Exception:
+        return {}
+    return {int(r["TrialSeriesID"]): (version_label(r["Code"], r["Major"], r["Minor"]) if r.get("Major") is not None
+                                      else r["Code"]) for r in rows}
