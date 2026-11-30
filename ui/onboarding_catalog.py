@@ -207,6 +207,17 @@ MODULES: List[Module] = [
         minutes=7,
     ),
     Module(
+        key="tt_close_series",
+        category="tt_experiments",
+        web_only=True,
+        title={"en": "Close a series", "de": "Serie abschliessen", "es": "Cerrar una serie", "zh": "结束系列"},
+        summary={"en": "Tutorial: from Done to the archive, writing the conclusion (practice), where it shows up, archiving, what makes a good conclusion.",
+                 "de": "Tutorial: von Erledigt ins Archiv, das Fazit schreiben (Übung), wo es erscheint, archivieren, was ein gutes Fazit ausmacht.",
+                 "es": "Tutorial: de Terminado al archivo, escribir la conclusión (práctica), dónde aparece, archivar, qué hace buena una conclusión.",
+                 "zh": "教程：从已完成到归档、填写结论（练习）、结论在哪里显示、归档、怎样才算好结论。"},
+        minutes=5,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",

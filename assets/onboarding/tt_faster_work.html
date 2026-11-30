@@ -50,7 +50,7 @@ function win(a,G){const E=a.el,w=E('div','m-win m-pos'),tabs=E('div','m-tabs');[
 const count=(a,G)=>a.fmt(a.T.ui.nSel,{n:G.sel.size});
 
 /* 1 Select */
-function sSelect(a){const E=a.el,info=E('div','m-msg');const G=grid(a,{onChange:()=>{info.textContent=count(a,G)}});const W=win(a,G);W.body.append(info);
+function sSelect(a){const E=a.el,info=E('div','m-msg');let G=null;G=grid(a,{onChange:()=>{if(G)info.textContent=count(a,G)}});const W=win(a,G);W.body.append(info);
   a.spot(G.cells[0][1],'click');a.spot(info,'counter');a.now(a.T.ui.nowSelect);G.paint();}
 /* 2 Copy, paste, delete */
 function sCopy(a){const E=a.el,ui=a.T.ui,clip=E('div','fw-clip');let buf='9.9\t9.8\n850\t860';clip.textContent=buf;

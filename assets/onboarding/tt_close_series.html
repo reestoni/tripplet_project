@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Close a series</title>
+<!-- TrippleT tutorial "Serie abschliessen" (area "tripplet", group Experimente, web only): conclusion tab
+     (frontend/src/components/ConclusionTab.tsx, db/series_conclusion.py), where it shows up, archiving (db/backlog_moves.py).
+     Engine tutorial.js + tutorial.css, texts in tt_close_series_texts.js. Invented demo series.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.cl-flow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.cl-st{flex:1;min-width:120px;border:1px solid var(--m-line);border-radius:6px;background:#fff;padding:8px 10px;font-size:12px}
+.cl-st b{display:block;font-size:13px;margin-bottom:4px}
+.cl-arrow{align-self:center;color:#9AA5B1;font-size:18px}
+.cl-form{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:12px;align-items:start}
+.cl-form textarea,.cl-form input{font:inherit;font-size:12px;border:1px solid var(--m-line);border-radius:4px;padding:4px 6px;width:100%}
+.cl-opts{display:flex;gap:6px;flex-wrap:wrap}
+.cl-opts label{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--m-line);border-radius:14px;padding:2px 9px;cursor:pointer}
+.cl-opts label.on{border-color:var(--m-accent);background:#EEF4FB}
+.cl-dot{display:inline-block;width:9px;height:9px;border-radius:50%}
+.cl-req{background:#F7F8F6;border:1px solid var(--m-line);border-radius:6px;padding:8px 10px;font-size:12px;margin-bottom:10px}
+.cl-chip{display:inline-block;border:1px solid var(--m-accent);color:var(--m-accent);border-radius:10px;padding:0 7px;margin:0 3px;cursor:pointer}
+.cl-count{font-size:11px;color:#7B8794;text-align:right}
+.cl-bar{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.cl-unsaved{color:#B26A00;font-weight:600;font-size:12px}
+.cl-good td{text-align:left!important;white-space:normal!important;vertical-align:top}
+</style>
+<script src="tt_close_series_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+const OC={achieved:'#2e9e4f',partly:'#e0a800',not_achieved:'#d64545',open:'#8a94a0'};
+/* 1 The way to the archive */
+function sFlow(a){const E=a.el,ui=a.T.ui,f=E('div','cl-flow');
+  [['status.3','done'],[null,'write'],['status.4','clean'],['status.5','archive']].forEach(([k,s],i)=>{if(i)f.append(E('span','cl-arrow','→'));
+    const b=E('div','cl-st');b.append(E('b',null,k?a.app(k):a.app('cc.tab')),E('span',null,ui.flow[i]));f.append(b);a.spot(b,s,i+1)});
+  a.mock.append(f);const h=E('div','m-banner',a.app('cc.hint'));h.style.marginTop='12px';a.mock.append(h);}
+/* 2 Write the conclusion (interactive) */
+function sWrite(a){const E=a.el,ui=a.T.ui,w=E('div','m-win m-pos'),tabs=E('div','m-tabs');
+  ['Machine Data','Itemat Lab','Notes'].forEach(x=>tabs.append(E('span','m-tab',x)));const ct=E('span','m-tab on',a.app('cc.tab'));const tdot=E('span','cl-dot');tdot.style.marginLeft='5px';ct.append(tdot);tabs.append(ct);
+  const body=E('div','m-body');w.append(tabs,body);a.mock.append(w);let dirty=false,saved=false;
+  const req=E('div','cl-req');req.append(E('b',null,a.app('cc.fromRequest')));[['cc.reason',ui.demoReason],['cc.task',ui.demoTask],['cc.criteria',ui.demoCriteria]].forEach(([k,v])=>{const d=E('div');d.append(E('i',null,a.app(k)+': '),v);req.append(d)});body.append(req);
+  const f=E('div','cl-form');const mark=()=>{dirty=true;un.textContent=a.app('cc.unsaved')};
+  const oc=E('div','cl-opts');let outcome='';['achieved','partly','not_achieved','open'].forEach(k=>{const l=E('label'),d=E('span','cl-dot');d.style.background=OC[k];l.append(d,a.app('cc.o.'+k));
+    l.addEventListener('click',e=>{e.stopPropagation();outcome=k;[...oc.children].forEach(x=>x.classList.toggle('on',x===l));tdot.style.background=OC[k];mark()});oc.append(l)});
+  const sumW=E('div'),sum=E('textarea');sum.rows=2;sum.maxLength=300;sum.placeholder=a.app('cc.summaryPh');const cnt=E('div','cl-count','0 / 300');sumW.append(sum,cnt);
+  sum.addEventListener('input',()=>{cnt.textContent=sum.value.length+' / 300';mark()});
+  const best=E('div');const chosen=new Set();const pick=E('span','m-btn',a.app('cc.pick'));const chips=E('span','m-hint',a.app('cc.noneChosen'));best.append(chips,' ',pick);
+  const drawChips=()=>{chips.innerHTML='';if(!chosen.size){chips.textContent=a.app('cc.noneChosen');return}[...chosen].forEach(v=>{const c=E('span','cl-chip',v+' ✕');c.addEventListener('click',e=>{e.stopPropagation();chosen.delete(v);drawChips();mark()});chips.append(c)})};
+  pick.addEventListener('click',e=>{e.stopPropagation();const next=['V003','V004','V002'].find(v=>!chosen.has(v));if(next){chosen.add(next);drawChips();mark()}});
+  const fi=E('textarea');fi.rows=2;fi.placeholder=a.app('cc.findingsPh');fi.addEventListener('input',mark);
+  const rec=E('div'),ro=E('div','cl-opts');['follow_up','release','discard'].forEach(k=>{const l=E('label',null,a.app('cc.r.'+k));l.addEventListener('click',e=>{e.stopPropagation();[...ro.children].forEach(x=>x.classList.toggle('on',x===l));mark()});ro.append(l)});
+  const rt=E('input');rt.placeholder=a.app('cc.recPh');rt.style.marginTop='5px';rt.addEventListener('input',mark);rec.append(ro,rt);
+  [sum,fi,rt].forEach(x=>x.addEventListener('click',e=>e.stopPropagation()));
+  [['cc.outcome',oc],['cc.summary',sumW],['cc.best',best],['cc.findings',fi],['cc.recommendation',rec]].forEach(([k,el])=>f.append(E('b',null,a.app(k)),el));body.append(f);
+  const bar=E('div','cl-bar'),un=E('span','cl-unsaved'),sv=E('span','m-btn green',a.app('cc.save'));bar.append(un,sv);body.append(bar);
+  sv.addEventListener('click',e=>{e.stopPropagation();un.textContent='';dirty=false;a.now(saved?a.app('cc.saved'):a.app('cc.savedNotified'));saved=true});
+  a.spot(req,'request',1);a.spot(oc,'outcome',2);a.spot(sumW,'summary',3);a.spot(best,'best',4);a.spot(fi,'findings',5);a.spot(rec,'rec',6);a.spot(sv,'save',7);a.now(ui.nowWrite);}
+/* 3 Where it shows up */
+function sWhere(a){const E=a.el,ui=a.T.ui,g=E('div','m-cards');a.mock.append(g);
+  const card=(t,spot,inner)=>{const c=E('div','m-card');c.append(E('div','m-ct',t));inner(c);g.append(c);a.spot(c,spot)};
+  card(a.app('nav./backlog'),'backlog',c=>{const b=E('div','m-bcard');b.innerHTML='Demo series E<br><small>DEMO-0105 • … </small>';const d=E('span','cl-dot');d.style.background=OC.achieved;d.style.marginLeft='4px';b.append(d);
+    const b2=E('div','m-bcard');b2.style.marginTop='4px';b2.innerHTML='Demo series F<br><small>DEMO-0106 • … </small>';const r=E('span','cl-dot');r.style.cssText='border:2px dashed #E0A800;margin-left:4px';b2.append(r);c.append(b,b2)});
+  card(a.app('nav./experiments'),'all',c=>{const t=E('table','m-t');t.innerHTML=`<thead><tr><th>${a.app('exp.col.outcome')}</th><th>${a.app('exp.col.summary')}</th></tr></thead><tbody><tr><td><span class="cl-dot" style="background:${OC.partly}"></span> ${a.app('cc.o.partly')}</td><td>${ui.demoSummary}</td></tr></tbody>`;c.append(t,E('div','m-hint',a.app('cc.filterNone')))});
+  card('🔍 '+a.app('qsr.title'),'search',c=>{c.append(E('div',null,a.app('qsr.conclusion')+': «soft knot»'))});
+  card('📊 '+a.app('rep.open'),'report',c=>{const b=E('span','m-btn','✅ Conclusion');c.append(b)});
+  card('ER','request',c=>{c.append(E('div',null,a.app('cc.requestResults')))});
+  card('🔔 '+a.app('bell.title'),'bell',c=>{c.append(E('div',null,ui.bellDemo))});}
+/* 4 Archive (interactive) */
+function sArchive(a){const E=a.el,ui=a.T.ui,w=E('div','m-win m-pos'),body=E('div','m-body');w.append(body);a.mock.append(w);
+  const rows=[{n:'Demo series E',s:3,c:true},{n:'Demo series F',s:4,c:false},{n:'Demo series G',s:4,c:true}];
+  const t=E('table','m-t');body.append(t);
+  function draw(){t.innerHTML=`<thead><tr><th></th><th>Status</th><th>${a.app('cc.tab')}</th><th></th></tr></thead>`;const tb=E('tbody');
+    rows.forEach(r=>{const tr=E('tr');const dot=E('td');if(r.c){const d=E('span','cl-dot');d.style.background=OC.achieved;dot.append(d)}else dot.append(E('span','m-hint',ui.missing));
+      const act=E('td');if(r.s!==5){const b=E('span','m-btn','→ '+a.app('status.5'));b.addEventListener('click',e=>{e.stopPropagation();archive(r)});act.append(b)}
+      tr.append(E('td',null,r.n),E('td',null,a.app('status.'+r.s)),dot,act);tb.append(tr)});t.append(tb)}
+  function archive(r){if(r.s!==4){a.now(ui.nowNotClean);return}
+    const go=()=>{r.s=5;draw();a.now(a.fmt(ui.nowArchived,{n:r.n}))};
+    if(r.c){go();return}
+    const dl=E('div','m-dialog'),bx=E('div','m-dbox');bx.append(E('h4',null,a.app('bl.many.title')),E('div',null,a.app('cc.archiveQ')));const rw=E('div','m-row'),c=E('span','m-btn',a.app('bl.machine.cancel')),y=E('span','m-btn green',a.app('bl.machine.ok'));rw.append(c,y);bx.append(rw);dl.append(bx);w.append(dl);
+    c.onclick=e=>{e.stopPropagation();dl.remove();a.now(ui.nowWriteFirst)};y.onclick=e=>{e.stopPropagation();dl.remove();go()}}
+  draw();a.spot(t,'table');a.now(ui.nowArchiveStart);}
+/* 5 A good conclusion */
+function sGood(a){const E=a.el,ui=a.T.ui,t=E('table','m-t cl-good'),tb=E('tbody');t.innerHTML=`<thead><tr><th></th><th>✗</th><th>✓</th></tr></thead>`;
+  ui.good.forEach(([k,bad,good],i)=>{const tr=E('tr');tr.append(E('td',null,k),E('td',null,bad),E('td',null,good));tb.append(tr);a.spot(tr,'g'+(i+1))});t.append(tb);a.mock.append(t);
+  a.appButton('▶ '+a.app('nav./backlog'),'/backlog');}
+TUT.start({scenes:[sFlow,sWrite,sWhere,sArchive,sGood]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>
