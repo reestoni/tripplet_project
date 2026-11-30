@@ -124,13 +124,14 @@ def test_start_page_links_every_module():
     linked = set()
     for k in re.findall(r"LINK_KEYS=\[([^\]]*)\]", html):
         linked |= set(re.findall(r"'([a-z_]+)'", k))
-    missing = {m.key for m in cat.MODULES if m.category != "tripplet"} - linked - {start.key}   # tutorials: not on the chain
+    missing = {m.key for m in cat.MODULES if cat.CATEGORY_AREA.get(m.category) != "tripplet"} - linked - {start.key}   # tutorials: not on the chain
     assert not missing, f"not on the textile chain start page: {sorted(missing)}"
 
 
 def test_tripplet_tutorials():
-    """Web tutorials (category "tripplet"): engine tutorial.js, web only, ?scene= 1-based, app links only to routes."""
-    tuts = [m for m in cat.MODULES if m.category == "tripplet"]
+    """Web tutorials (area "tripplet"): engine tutorial.js, web only, ?scene= 1-based, app links only to routes."""
+    tuts = [m for m in cat.MODULES if cat.CATEGORY_AREA.get(m.category) == "tripplet"]
+    assert all(m.web_only == (cat.CATEGORY_AREA.get(m.category) == "tripplet") for m in cat.MODULES)
     assert tuts
     for m in tuts:
         html = open(resource_path(m.file), encoding="utf-8").read()

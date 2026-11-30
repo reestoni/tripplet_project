@@ -12,7 +12,7 @@ New module:
      optional quiz: TEXTS[lang].quiz + <script src="quiz.js"> after the main script
   2. add a Module(...) below (title/summary in all LANGS)
   3. run the tests
-TrippleT tutorials (category "tripplet", web app only, Nutzerwunsch 2026-11-30): <key>.html uses
+TrippleT tutorials (area "tripplet", categories "tt_*", web app only, Nutzerwunsch 2026-11-30): <key>.html uses
 tutorial.js + tutorial.css (a mock of the web screen, nothing is saved), Module(web_only=True); they are
 not on the textile chain start page.
 """
@@ -35,6 +35,9 @@ LANGUAGES = [("en", "English", "flag_gb.svg"),
 # Shown as headings only, an area without modules is not shown (e.g. "Textile knowledge"
 # until its first module: weaving, knitting, ...).
 AREAS: Dict[str, Dict[str, str]] = {
+    # TrippleT tutorials (web only, Nutzerwunsch 2026-11-30: own top-level title, first in the list)
+    "tripplet": {"en": "Working with TrippleT", "de": "Arbeiten mit TrippleT", "es": "Trabajar con TrippleT",
+                 "zh": "使用 TrippleT"},
     "heberlein": {"en": "Heberlein", "de": "Heberlein", "es": "Heberlein", "zh": "Heberlein"},
     "technology": {"en": "Our technology", "de": "Unsere Technologie", "es": "Nuestra tecnología",
                    "zh": "我们的技术"},
@@ -50,6 +53,7 @@ START_MODULE = "textile_chain"
 START_CATEGORY = "start"
 
 CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinning before texturing)
+    "tt_experiments": {"en": "Experiments", "de": "Experimente", "es": "Experimentos", "zh": "试验"},
     "company": {"en": "Company", "de": "Unternehmen", "es": "Empresa", "zh": "公司"},
     "spinning": {"en": "Spinning", "de": "Spinnerei", "es": "Hilatura", "zh": "纺丝"},
     "dty": {"en": "DTY", "de": "DTY", "es": "DTY", "zh": "DTY"},
@@ -58,8 +62,6 @@ CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinnin
     "splicing": {"en": "Splicing", "de": "Spleissen", "es": "Empalme", "zh": "捻接"},
     "threading": {"en": "Threading", "de": "Einfädeln", "es": "Enhebrado", "zh": "穿丝"},
     "lab": {"en": "Our lab", "de": "Unser Labor", "es": "Nuestro laboratorio", "zh": "我们的实验室"},
-    "tripplet": {"en": "Working with TrippleT", "de": "Arbeiten mit TrippleT",
-                  "es": "Trabajar con TrippleT", "zh": "使用 TrippleT"},
     "fibres": {"en": "Fibres", "de": "Fasern", "es": "Fibras", "zh": "纤维"},
     "staple_spinning": {"en": "Staple fibre spinning", "de": "Stapelfaserspinnerei",
                         "es": "Hilatura de fibra corta", "zh": "短纤纺纱"},
@@ -74,9 +76,10 @@ CATEGORIES: Dict[str, Dict[str, str]] = {   # order = order in the list (spinnin
 
 # area (AREAS key) of every category
 CATEGORY_AREA: Dict[str, str] = {
+    "tt_experiments": "tripplet",
     "company": "heberlein",
     "spinning": "technology", "dty": "technology", "aty": "technology", "ac": "technology", "splicing": "technology",
-    "threading": "technology", "lab": "technology", "tripplet": "technology",
+    "threading": "technology", "lab": "technology",
     "fibres": "knowledge", "staple_spinning": "knowledge", "weaving": "knowledge", "knitting": "knowledge", "nonwovens": "knowledge", "dyeing": "knowledge", "finishing": "knowledge",
     "making_up": "knowledge", "fabric_testing": "knowledge",
 }
@@ -117,7 +120,7 @@ class Module:
     summary: Dict[str, str] = field(default_factory=dict)
     minutes: int = 2
     group: str = ""                # key of GROUPS = sub-folder inside the category ("" = directly)
-    web_only: bool = False         # TrippleT web tutorial (category "tripplet"): hidden in the desktop list
+    web_only: bool = False         # TrippleT web tutorial (area "tripplet"): hidden in the desktop list
 
     @property
     def file(self) -> str:
@@ -137,7 +140,7 @@ MODULES: List[Module] = [
     ),
     Module(
         key="tt_show_experiment",
-        category="tripplet",
+        category="tt_experiments",
         web_only=True,
         title={"en": "Show Experiment", "de": "Show Experiment", "es": "Show Experiment", "zh": "Show Experiment"},
         summary={"en": "Tutorial: read a trial series, tabs and colours, enter and save values (practice), right-click menus and tools.",
