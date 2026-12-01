@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Series Requests</title>
+<!-- TrippleT tutorial "Series requests in practice" (area "tripplet", group Experiment Requests, web only):
+     frontend/src/components/SeriesRequests.tsx (approve, deny, change = correction / refine, proposals, versions, close),
+     SeriesRequestStamp in SeriesView.tsx, series request field in CreateExperiment.tsx (db/series_requests.py,
+     guide docs/request_leitfaden_rnd.html). Engine tutorial.js + tutorial.css, texts in tt_series_requests_texts.js.
+     Invented request, yarns, jets and series.
+     window.setLang / window.goScene come from tutorial.js. ?scene= is 1-based: (+params.get('scene')||1)-1 -->
+<link rel="stylesheet" href="tutorial.css">
+<style>
+.ys-grow{flex:1}
+.srq{background:#fff;border:1px solid var(--m-line);border-radius:6px;padding:8px;font-size:11px}
+.srq h5{margin:0 0 4px;font-size:13px}.srq-prog{color:#52606D;margin-bottom:5px}
+table.st{border-collapse:collapse;width:100%;font-size:11px}table.st th,table.st td{border-bottom:1px solid var(--m-line);padding:3px 4px;text-align:left;vertical-align:top}table.st th{background:var(--m-head)}
+.code{font-weight:700}.ph{border-radius:9px;padding:0 6px;font-size:10px;background:#EEF1F4;white-space:nowrap}
+.ph.open{background:#E3EEFA}.ph.denied{background:#FCEBEB}.ph.approved{background:#EAF3DE}.ph.in_work{background:#FFF6D6}.ph.result{background:#D9F2E3;font-weight:700}.ph.closed{background:#E7EFE8}
+.prop td{background:#F3E8FA}.prop .pt{color:#6B2E8A}
+.why{font-size:10px;color:#b42318}
+.bar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.lk{color:#2F6FB3;cursor:pointer;text-decoration:underline;margin-right:6px}
+.stamp{display:inline-block;border-radius:9px;padding:0 7px;font-weight:700;font-size:11px}.stamp.cur{background:#D9F2E3;color:#1D7A3A}.stamp.old{background:#EEF1F4;color:#666}
+.outd{background:#FFF3B0;border-radius:4px;padding:0 5px;font-size:10px;margin-left:5px}
+.f{display:grid;grid-template-columns:170px 1fr;gap:5px 8px;font-size:12px;background:#fff;border:1px solid var(--m-line);border-radius:6px;padding:8px}
+.f select,.f input,.dl textarea,.dl input,.dl select{font:inherit;font-size:12px;padding:2px 5px;border:1px solid var(--m-line);border-radius:4px}
+.hint{font-size:11px;background:#E7EFE8;border-radius:5px;padding:4px 7px;margin:6px 0}
+.kind label{display:block;font-size:12px;margin:3px 0}.kind span{color:#52606D}
+.dl .g{display:grid;grid-template-columns:110px 1fr;gap:4px 6px;font-size:12px;margin:6px 0}
+.ver{border-left:3px solid #9ccc8a;padding:3px 8px;margin:5px 0;font-size:11px}.ver.proposed{border-color:#8E44AD}.ver.rejected{border-color:#b42318;opacity:.7}
+.cur-pill{background:#D9F2E3;border-radius:8px;padding:0 5px;font-size:10px;margin-left:4px}
+</style>
+<script src="tt_series_requests_texts.js"></script>
+</head>
+<body>
+<script src="tutorial.js"></script>
+<script>
+(()=>{
+const YARNS=['PES 167f48 Demo','PES 167f36 Demo','PA 78f68 Demo'],JETS=['Demo jet A1','Demo jet A2','Demo jet B1','Demo jet C1'];
+const base=()=>[{id:1,code:'A',title:'Yarn A',yarn:'PES 167f48 Demo',jet:'Demo jet A2',v:'v1',ph:'open',series:[]},{id:2,code:'B',title:'Yarn B',yarn:'PES 167f36 Demo',jet:'Demo jet A2',v:'v1',ph:'open',series:[]},
+  {id:3,code:'C',title:'Yarn C',yarn:'PA 78f68 Demo',jet:'Demo jet B1',v:'v1',ph:'open',series:[]}];
+const stop=x=>{x.addEventListener('click',e=>e.stopPropagation());x.addEventListener('keydown',e=>e.stopPropagation());return x};
+function dialog(a,host,title,body,okLabel,onOk,okEnabled){const E=a.el,d=E('div','m-dialog'),bx=E('div','m-dbox dl');bx.style.maxWidth='480px';bx.append(E('h4',null,title));if(body)bx.append(body);
+  const r=E('div','m-row'),c=E('span','m-btn',a.app('srq.cancel')),y=E('span','m-btn green',okLabel);r.append(c,y);bx.append(r);d.append(bx);host.append(d);
+  c.onclick=e=>{e.stopPropagation();d.remove()};y.onclick=e=>{e.stopPropagation();if(okEnabled&&!okEnabled()){a.now(a.app('srq.err.no_reason'));return}d.remove();onOk()};return d}
+/* the series request table (superuser or requester view) */
+function table(a,o={}){const E=a.el,ui=a.T.ui,w=E('div','m-win');w.style.cssText='padding:8px;position:relative';
+  w.append(E('b',null,'#812 · Demo: softer knots for PES 167f48'),' ',E('span','ph '+(o.st===3?'approved':'open'),a.app('rqs.'+(o.st||1))));
+  const S={items:(o.items||base()).map(x=>({...x,series:[...x.series]})),sel:new Set(),su:o.su!==false,msg:''};const box=E('div','srq');box.style.marginTop='6px';
+  box.append(E('h5',null,a.app('srq.title')));const prog=E('div','srq-prog');const t=E('table','st');const bar=E('div','bar');const msg=E('div','m-hint');box.append(prog,t,bar,msg);w.append(box);a.mock.append(w);
+  const active=()=>S.items.filter(i=>i.ph!=='denied');
+  function draw(){const ac=active(),closed=ac.filter(i=>i.ph==='closed'),ach=closed.filter(i=>i.out==='achieved');prog.textContent=closed.length&&closed.length===ac.length?a.app('srq.done',{a:ach.length,n:ac.length}):a.app('srq.progress',{a:ach.length,c:closed.length,n:ac.length});
+    t.innerHTML='';const h=E('tr');['','',a.app('srq.col.title'),a.app('srq.col.yarn'),a.app('srq.col.jet'),a.app('srq.col.state'),a.app('srq.col.series'),''].forEach(x=>h.append(E('th',null,x)));t.append(h);
+    S.items.forEach(it=>{const r=E('tr'),c0=E('td');if(it.ph!=='closed'&&it.ph!=='denied'){const cb=stop(E('input'));cb.type='checkbox';cb.checked=S.sel.has(it.id);cb.addEventListener('change',()=>{cb.checked?S.sel.add(it.id):S.sel.delete(it.id);drawBar()});c0.append(cb)}
+      const st=E('td');st.append(E('span','ph '+it.ph,it.ph==='closed'?a.app('srq.out.'+(it.out||'null')):a.app('srq.phase.'+it.ph)));if(it.ph==='denied'&&it.why)st.append(E('div','why',it.why));
+      const se=E('td');it.series.forEach(s=>{se.append(E('span','stamp '+(s.v===it.v?'cur':'old'),s.v.replace('v',it.code+' v')),' ',s.name,E('br'))});if(!it.series.length)se.append('–');
+      const act=E('td');const L=(k,fn)=>{const l=E('span','lk',a.app(k));l.addEventListener('click',e=>{e.stopPropagation();fn()});act.append(l);return l};
+      if(it.ph==='open'&&S.su){L('srq.approve',()=>{it.ph='approved';draw();a.now(ui.nowApproved)});L('srq.deny',()=>deny(it))}
+      if(['approved','in_work','result'].includes(it.ph)){it.chg=L('srq.change',()=>change([it]));it.cls=L('srq.close',()=>closeDlg(it))}
+      if(it.ph==='closed')L('srq.reopen',()=>{it.ph=it.series.length?'result':'approved';it.out=null;draw();a.now(ui.nowReopened)});
+      if(it.versions)it.ver=L('srq.history',()=>versions(it));
+      r.append(c0,E('td','code',it.code+(it.ph==='open'||it.ph==='denied'?'':' '+it.v)),E('td',null,it.title),E('td',null,it.yarn),E('td',null,it.jet),st,se,act);t.append(r);it.row=r;
+      if(it.prop){const pr=E('tr','prop'),td=E('td');td.colSpan=8;td.append(E('b','pt',a.app(it.prop.kind==='refine'?'srq.pendRefine':'srq.pendCorrection',{label:it.prop.label})),' · '+a.app('srq.reason')+': '+it.prop.reason+' · '+it.prop.what+' ');
+        if(S.su){const ac=E('span','m-btn green',a.app('rq.accept')),rj=E('span','m-btn',a.app('rq.reject'));td.append(ac,' ',rj);
+          ac.addEventListener('click',e=>{e.stopPropagation();apply(it,it.prop);it.prop=null;draw();a.now(ui.nowAccepted)});rj.addEventListener('click',e=>{e.stopPropagation();it.prop=null;draw();a.now(ui.nowRejectedProp)})}
+        pr.append(td);t.append(pr);it.prow=pr}});drawBar();o.after&&o.after(S)}
+  function drawBar(){bar.innerHTML='';const openSel=S.items.filter(i=>S.sel.has(i.id)&&i.ph==='open'),apprSel=S.items.filter(i=>S.sel.has(i.id)&&['approved','in_work','result'].includes(i.ph));
+    if(S.su&&S.items.some(i=>i.ph==='open')){const b=E('span','m-btn green',a.app('srq.approveAll'));b.addEventListener('click',e=>{e.stopPropagation();S.items.forEach(i=>{if(i.ph==='open')i.ph='approved'});S.sel.clear();draw();a.now(ui.nowApprovedAll)});bar.append(b);S.bAll=b}
+    if(S.su&&openSel.length){const b=E('span','m-btn',a.app('srq.approveSel',{n:openSel.length}));b.addEventListener('click',e=>{e.stopPropagation();openSel.forEach(i=>i.ph='approved');S.sel.clear();draw();a.now(ui.nowApprovedSel)});bar.append(b)}
+    if(apprSel.length){const b=E('span','m-btn',a.app('srq.refineSel',{n:apprSel.length}));b.addEventListener('click',e=>{e.stopPropagation();change(apprSel)});bar.append(b)}
+    if(!bar.children.length)bar.append(E('span','m-hint',ui.tickHint))}
+  function deny(it){const ta=stop(E('textarea'));ta.style.cssText='width:100%;height:50px';ta.placeholder=a.app('srq.reasonVisible');
+    dialog(a,w,a.app('srq.denyTitle'),ta,a.app('srq.ok'),()=>{it.ph='denied';it.why=ta.value.trim();draw();a.now(ui.nowDenied)},()=>ta.value.trim())}
+  function apply(it,p){it.v=p.label;if(p.jet)it.jet=p.jet;if(p.yarn)it.yarn=p.yarn;it.versions=(it.versions||[{label:'v1',kind:'initial',state:'approved',reason:'',by:'demo'}]);it.versions.unshift({label:p.label,kind:p.kind,state:'approved',reason:p.reason,by:'demo'});
+    if(p.kind==='refine'&&it.ph!=='closed')it.ph='approved'}
+  function nextLabel(it,kind){const m=it.v.match(/v(\d+)(?:\.(\d+))?/);const maj=+m[1],min=+(m[2]||0);return kind==='refine'?'v'+(maj+1):'v'+maj+'.'+(min+1)}
+  function change(list){const multi=list.length>1,body=E('div');const k=E('div','kind');let kind='refine';
+    [['refine','srq.kind.refine','srq.kind.refineHint'],['correction','srq.kind.correction','srq.kind.correctionHint']].forEach(([v,l,h2])=>{const lb=E('label'),r=stop(E('input'));r.type='radio';r.name='k';r.checked=v==='refine';r.addEventListener('change',()=>{kind=v});lb.append(r,' ',E('b',null,a.app(l)),' ',E('span',null,a.app(h2)));k.append(lb)});
+    body.append(k);if(multi)body.append(E('div','m-hint',a.app('srq.multiHint')));const g=E('div','g'),js=stop(E('select'));js.append(Object.assign(E('option',null,multi?a.app('srq.unchanged'):list[0].jet),{value:''}));JETS.forEach(j=>js.append(E('option',null,j)));
+    const ta=stop(E('textarea'));ta.style.height='40px';ta.placeholder=a.app('srq.reasonPh');g.append(E('span',null,a.app('srq.col.jet')),js,E('span',null,a.app('srq.reason')+' *'),ta);body.append(g);
+    dialog(a,w,a.app(multi?'srq.refineTitleMulti':'srq.changeTitle',{codes:list.map(i=>i.code).join(', ')}),body,a.app('srq.propose'),()=>{
+      list.forEach(it=>{const p={kind,label:nextLabel(it,kind),reason:ta.value.trim(),jet:js.value,what:js.value?a.app('srq.col.jet')+' → '+js.value:''};if(S.su){apply(it,p)}else it.prop=p});
+      draw();a.now(S.su?a.fmt(ui.nowChangedSu,{n:list.length}):a.app('srq.proposalMsg'))},()=>kind==='correction'||ta.value.trim());a.explain('changebox')}
+  function closeDlg(it){const body=E('div','kind');let out='achieved';['achieved','not_achieved','discarded'].forEach(v=>{const lb=E('label'),r=stop(E('input'));r.type='radio';r.name='o';r.checked=v==='achieved';r.addEventListener('change',()=>{out=v});lb.append(r,' '+a.app('srq.out.'+v));body.append(lb)});
+    const ta=stop(E('textarea'));ta.style.cssText='width:100%;height:40px';ta.placeholder=a.app('srq.closeNote');body.append(ta);
+    dialog(a,w,a.app('srq.closeTitle',{code:it.code}),body,a.app('srq.close'),()=>{it.ph='closed';it.out=out;it.prop=null;draw();a.now(ui.nowClosed)});a.explain('closebox')}
+  function versions(it){const body=E('div');it.versions.forEach((v,i)=>{const d=E('div','ver '+v.state);d.append(E('b',null,v.label),' · '+a.app('srq.kind.'+v.kind)+' · '+a.app('srq.vstate.'+v.state));if(i===0)d.append(E('span','cur-pill',a.app('srq.current')));
+    d.append(E('div','m-hint',(v.at||'2026-11-'+(28-i))+' · '+v.by+(v.reason?' · '+a.app('srq.reason')+': '+v.reason:'')));body.append(d)});
+    const d=dialog(a,w,a.app('srq.history')+' · '+it.code,body,a.app('srq.btnClose'),()=>{});d.querySelector('.m-row .m-btn').remove();a.explain('verbox')}
+  draw();return {w,box,t,bar,prog,S,draw}}
+
+/* 1 Approve */
+function sApprove(a){const P=table(a,{su:true});a.spot(P.S.bAll,'all',1);a.spot(P.t.rows[2].cells[0],'tick',2);a.spot(P.t.rows[3].cells[7],'deny',3);a.spot(P.prog,'progress',4);a.now(a.T.ui.nowApproveStart);}
+/* 2 Lab: create the series */
+function sCreate(a){const E=a.el,ui=a.T.ui,w=E('div','m-win');w.style.padding='8px';w.append(E('h4',null,ui.newExp));const f=E('div','f');
+  const rq=stop(E('select'));['#812 · Demo: softer knots for PES 167f48'].forEach(x=>rq.append(E('option',null,x)));const sr=stop(E('select'));sr.append(Object.assign(E('option',null,a.app('srq.cr.none')),{value:''}));
+  [['A','Yarn A','PES 167f48 Demo','Demo jet A2'],['B','Yarn B','PES 167f36 Demo','Demo jet A2']].forEach(([c,t2,y,j])=>sr.append(Object.assign(E('option',null,c+' v1 · '+t2),{value:c})));
+  f.append(E('span',null,ui.requestLbl),rq,E('span',null,a.app('srq.cr.label')),sr);const hint=E('div','hint',a.app('srq.cr.hint'));hint.style.display='none';
+  const tabs=E('div','m-row');tabs.style.justifyContent='flex-start';const mat=E('div','m-card'),jet=E('div','m-card');mat.append(E('b',null,'Material'),E('div','m-hint','–'));jet.append(E('b',null,'Jet'),E('div','m-hint','–'));tabs.append(mat,jet);
+  const note=E('div','m-hint',ui.onlyApproved);w.append(f,hint,tabs,note);a.mock.append(w);
+  sr.addEventListener('change',()=>{const m={A:['PES 167f48 Demo','Demo jet A2'],B:['PES 167f36 Demo','Demo jet A2']}[sr.value];hint.style.display=m?'':'none';mat.lastChild.textContent=m?'✓ '+m[0]:'–';jet.lastChild.textContent=m?'✓ '+m[1]:'–';
+    a.now(m?a.fmt(ui.nowPicked,{c:sr.value}):ui.nowNoSr)});
+  a.spot(sr,'pick',1);a.spot(hint,'preselect',2);a.spot(note,'only',3);a.now(ui.nowCreateStart);}
+/* 3 Stamp in Show Experiment */
+function sStamp(a){const E=a.el,ui=a.T.ui,w=E('div','m-win');w.style.cssText='padding:8px;position:relative';const S={code:'B',v:'v1',cur:'v2',none:false};
+  const head=E('div','m-row');head.style.justifyContent='flex-start';const lab=E('span');const pen=E('span','m-btn','✎');pen.title=a.app('srq.sx.pick');head.append(E('b',null,'EXP-D12 · Demo series 8'),lab,pen);w.append(head);
+  const card=E('div','srq');card.style.marginTop='8px';card.append(E('div','m-hint',ui.backlogLike));const bl=E('div');card.append(bl);w.append(card);a.mock.append(w);
+  function draw(){lab.innerHTML='';lab.append(a.app('srq.sx.label')+': ');if(S.none){lab.append(E('i',null,a.app('srq.sx.none')))}else{lab.append(E('span','stamp '+(S.v===S.cur?'cur':'old'),S.code+' '+S.v));
+      if(S.v!==S.cur)lab.append(E('span','outd',a.app('srq.sx.outdated',{v:S.code+' '+S.cur})))}bl.innerHTML='';bl.append('Demo series 8 ',S.none?'':E('span','stamp '+(S.v===S.cur?'cur':'old'),S.code+' '+S.v),' ER');a.spot(lab,'stamp',1)}
+  pen.addEventListener('click',e=>{e.stopPropagation();const body=E('div'),s=stop(E('select'));s.append(Object.assign(E('option',null,a.app('srq.sx.unlink')),{value:''}));['A v1 · Yarn A','B v2 · Yarn B','C v1 · Yarn C'].forEach(x=>s.append(Object.assign(E('option',null,x),{value:x})));s.value='B v2 · Yarn B';body.append(s);
+    dialog(a,w,a.app('srq.sx.pick'),body,a.app('srq.ok'),()=>{if(!s.value){S.none=true;a.now(ui.nowUnlinked)}else{S.none=false;S.code=s.value[0];S.v=s.value.slice(2,4);S.cur=S.code==='B'?'v2':'v1';a.now(a.fmt(ui.nowLinked,{s:S.code+' '+S.v}))}draw()});a.explain('pickbox')});
+  draw();a.spot(pen,'pencil',2);a.spot(card,'everywhere',3);a.now(ui.nowStampStart);}
+/* 4 Change: correction or refine (requester -> proposal) */
+function sChange(a){const it=base();it[0].ph='result';it[0].series=[{name:'Demo series 7',v:'v1'}];it[1].ph='in_work';it[1].series=[{name:'Demo series 8',v:'v1'}];it[2].ph='approved';
+  const P=table(a,{su:false,st:3,items:it,after:S=>{const x=S.items[1];if(x.chg)a.spot(x.chg,'change',1);if(x.prow)a.spot(x.prow,'proposal',2)}});a.spot(P.bar,'multi',3);a.now(a.T.ui.nowChangeStart);}
+/* 5 Proposals and versions (superuser) */
+function sVersions(a){const it=base();it[1].ph='in_work';it[1].series=[{name:'Demo series 8',v:'v1'}];it[1].v='v1.1';it[1].versions=[{label:'v1.1',kind:'correction',state:'approved',reason:'Demo: typo in the task',by:'demo'},{label:'v1',kind:'initial',state:'approved',reason:'',by:'demo'}];
+  it[1].prop={kind:'refine',label:'v2',reason:'Demo: conclusion says knots too hard',jet:'Demo jet C1',what:a.app('srq.col.jet')+' → Demo jet C1'};it[0].ph='approved';it[2].ph='approved';
+  const P=table(a,{su:true,st:3,items:it,after:S=>{const x=S.items[1];if(x.prow)a.spot(x.prow,'accept',1);if(x.ver)a.spot(x.ver,'versions',2)}});a.spot(P.t.rows[2].cells[6],'oldstamp',3);a.now(a.T.ui.nowVersionsStart);}
+/* 6 Result and closing */
+function sClose(a){const it=base();it[0].ph='result';it[0].series=[{name:'Demo series 7',v:'v1'}];it[1].ph='result';it[1].v='v2';it[1].series=[{name:'Demo series 8',v:'v1'},{name:'Demo series 9',v:'v2'}];it[2].ph='denied';it[2].why='Demo: yarn not available';
+  const P=table(a,{su:true,st:4,items:it,after:S=>{const x=S.items[0];if(x.cls)a.spot(x.cls,'close',2)}});a.spot(P.t.rows[1].cells[5],'ready',1);a.spot(P.prog,'progress',3);a.spot(P.t.rows[3].cells[5],'denied',4);
+  a.appButton('▶ '+a.app('nav./requests'),'/requests');a.now(a.T.ui.nowCloseStart);}
+TUT.start({scenes:[sApprove,sCreate,sStamp,sChange,sVersions,sClose]});
+})();
+</script>
+<script src="quiz.js"></script>
+</body>
+</html>

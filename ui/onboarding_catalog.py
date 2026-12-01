@@ -371,6 +371,17 @@ MODULES: List[Module] = [
         minutes=7,
     ),
     Module(
+        key="tt_series_requests",
+        category="tt_requests",
+        web_only=True,
+        title={"en": "Series requests in practice", "de": "Series Requests im Ablauf", "es": "Series Requests en la práctica", "zh": "系列申请的实际流程"},
+        summary={"en": "Tutorial: approving or denying, the lab creating series for a series request, the stamp on the series, correction or refine, proposals and versions, result ready and closing.",
+                 "de": "Tutorial: freigeben oder ablehnen, das Labor legt Serien zum Series Request an, der Stempel an der Serie, Korrektur oder Nachschärfen, Vorschläge und Fassungen, Ergebnis bereit und Abschluss.",
+                 "es": "Tutorial: aprobar o rechazar, el laboratorio crea series para un Series Request, el sello de la serie, corrección o ajuste, propuestas y versiones, resultado listo y cierre.",
+                 "zh": "教程：批准或拒绝、实验室按系列申请创建系列、系列上的标记、更正或细化、提议与版本、结果已出与关闭。"},
+        minutes=7,
+    ),
+    Module(
         key="heberlein_history",
         category="company",
         title={"en": "Company history", "de": "Firmengeschichte", "es": "Historia de la empresa",
