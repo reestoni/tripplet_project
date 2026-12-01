@@ -351,6 +351,39 @@ def _get_pool():
     return _POOL
 
 
+# Pool voll (z. B. Web-Server: Show Experiment lädt viele Teile gleichzeitig): mysql.connector wartet nicht,
+# sondern wirft sofort PoolError -> "Internal Server Error". Daher kurz auf eine freie Verbindung warten und
+# danach eine zusätzliche, ungepoolte Verbindung öffnen (close() schliesst sie wirklich). Kein Deadlock, wenn
+# ein Thread mit einer Verbindung eine zweite holt.
+_POOL_WAIT_SECONDS = 1.5
+
+
+def _pooled_or_overflow():
+    import time
+    from mysql.connector.errors import PoolError
+    pool = _get_pool()
+    deadline = time.monotonic() + _POOL_WAIT_SECONDS
+    delay = 0.01
+    while True:
+        try:
+            return pool.get_connection()
+        except PoolError:
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(delay)
+            delay = min(delay * 2, 0.1)
+    import mysql.connector
+    return mysql.connector.connect(
+        host=_DB_CFG["host"],
+        port=_DB_CFG["port"],
+        user=_DB_CFG["user"],
+        password=_DB_CFG["password"],
+        database=current_db_name(),
+        autocommit=True,
+        connect_timeout=_CONNECT_TIMEOUT_SECONDS,
+    )
+
+
 def _get_sqlite_connection(path: str | None = None):
     """Opens a fresh connection to a local SQLite file (default: the offline copy).
 
@@ -482,7 +515,7 @@ def get_connection():
     if _OFFLINE_MODE:
         return _SQLiteConnWrapper(_get_sqlite_connection())
 
-    cn = _get_pool().get_connection()
+    cn = _pooled_or_overflow()
     try:
         cn.ping(reconnect=True, attempts=1, delay=0)
     except Exception:
