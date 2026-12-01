@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 LANGS = ("en", "de", "es", "zh")
 
@@ -135,6 +135,11 @@ class Module:
     minutes: int = 2
     group: str = ""                # key of GROUPS = sub-folder inside the category ("" = directly)
     web_only: bool = False         # TrippleT web tutorial (area "tripplet"): hidden in the desktop list
+    # who may see a web tutorial (Knowledge Base list, help link, page): any of these feature keys of
+    # db/feature_access.py (empty = no feature needed), from this access level, or superusers only
+    features: Tuple[str, ...] = ()
+    min_level: int = 0
+    superuser: bool = False
 
     @property
     def file(self) -> str:
@@ -178,6 +183,7 @@ MODULES: List[Module] = [
         key="tt_backlog",
         category="tt_experiments",
         web_only=True,
+        features=("backlog",),
         title={"en": "Backlog", "de": "Backlog", "es": "Backlog", "zh": "Backlog"},
         summary={"en": "Tutorial: columns and cards, dragging (practice), who may move where, several cards, right-click menu, search and archive.",
                  "de": "Tutorial: Spalten und Karten, Ziehen (Übung), wer darf wohin, mehrere Karten, Rechtsklick-Menü, Suche und Archiv.",
@@ -189,6 +195,7 @@ MODULES: List[Module] = [
         key="tt_all_experiments",
         category="tt_experiments",
         web_only=True,
+        features=("all_experiments",),
         title={"en": "All Experiments", "de": "All Experiments", "es": "All Experiments", "zh": "All Experiments"},
         summary={"en": "Tutorial: the list of all series, filters by machine, name, ID and conclusion, sorting and opening, changing the status, right-click menu, phone.",
                  "de": "Tutorial: die Liste aller Serien, Filter nach Maschine, Name, ID und Fazit, sortieren und öffnen, Status ändern, Rechtsklick-Menü, Handy.",
@@ -200,6 +207,7 @@ MODULES: List[Module] = [
         key="tt_new_experiment",
         category="tt_experiments",
         web_only=True,
+        features=("new_experiment", "add_series", "add_lab_machines"),
         title={"en": "New experiment", "de": "Neues Experiment", "es": "Nuevo experimento", "zh": "新建试验"},
         summary={"en": "Tutorial: four ways (new experiment, add series, +T, lab machines), tabs General, Material, Jet, Machine and Lab Machines with practice.",
                  "de": "Tutorial: vier Wege (neues Experiment, Serie hinzufügen, +T, Labormaschinen), Reiter Allgemein, Material, Düse, Maschine und Labormaschinen mit Übungen.",
@@ -211,6 +219,7 @@ MODULES: List[Module] = [
         key="tt_faster_work",
         category="tt_experiments",
         web_only=True,
+        min_level=2,
         title={"en": "Faster in Show Experiment", "de": "Schneller arbeiten in Show Experiment", "es": "Más rápido en Show Experiment", "zh": "在 Show Experiment 中更快地工作"},
         summary={"en": "Tutorial for advanced users: selecting cells, copy/paste with Excel, fill row, copy trials, compare with reference or target, notes, history and shortcuts.",
                  "de": "Tutorial für Fortgeschrittene: Zellen wählen, Kopieren/Einfügen mit Excel, Zeile füllen, Versuche kopieren, mit Referenz oder Ziel vergleichen, Notizen, Verlauf und Tastenkürzel.",
@@ -222,6 +231,7 @@ MODULES: List[Module] = [
         key="tt_close_series",
         category="tt_experiments",
         web_only=True,
+        min_level=2,
         title={"en": "Close a series", "de": "Serie abschliessen", "es": "Cerrar una serie", "zh": "结束系列"},
         summary={"en": "Tutorial: from Done to the archive, writing the conclusion (practice), where it shows up, archiving, what makes a good conclusion.",
                  "de": "Tutorial: von Erledigt ins Archiv, das Fazit schreiben (Übung), wo es erscheint, archivieren, was ein gutes Fazit ausmacht.",
@@ -244,6 +254,7 @@ MODULES: List[Module] = [
         key="tt_smart_chart",
         category="tt_evaluation",
         web_only=True,
+        features=("smart_chart", "dashboards"),
         title={"en": "Smart Chart & Dashboards", "de": "Smart Chart & Dashboards", "es": "Smart Chart y Dashboards", "zh": "Smart Chart 和 Dashboards"},
         summary={"en": "Tutorial: find trials with filters, build a visual, slicers and click highlighting, fair comparison and focus, save, share and the Dashboards page.",
                  "de": "Tutorial: Versuche mit Filtern finden, ein Visual bauen, Slicer und Hervorheben per Klick, fairer Vergleich und Focus, speichern, teilen und die Seite Dashboards.",
@@ -255,6 +266,7 @@ MODULES: List[Module] = [
         key="tt_jet_advisor",
         category="tt_evaluation",
         web_only=True,
+        features=("jet_advisor", "process_playground"),
         title={"en": "Jet Advisor & Process Playground", "de": "Jet Advisor & Prozess-Spielwiese", "es": "Jet Advisor y simulador de proceso", "zh": "Jet Advisor 和工艺模拟"},
         summary={"en": "Tutorial: find jets and settings for your targets, check a recommendation, try changes in the playground, read its statements, find settings.",
                  "de": "Tutorial: Düsen und Einstellungen für deine Ziele finden, eine Empfehlung prüfen, Änderungen in der Spielwiese ausprobieren, Aussagen lesen, Einstellungen finden.",
@@ -288,6 +300,7 @@ MODULES: List[Module] = [
         key="tt_measure_live",
         category="tt_lab",
         web_only=True,
+        features=("tdms_inspector",), min_level=2,
         title={"en": "Measure & YarnScope Live", "de": "Messen & YarnScope Live", "es": "Medir y YarnScope en vivo", "zh": "测量和 YarnScope 实时"},
         summary={"en": "Tutorial: measure trial by trial with the NI box, empty value, second sensor and automatic measuring; YarnScope Live with bookmarks, trials from a bookmark and the change log.",
                  "de": "Tutorial: Versuch für Versuch mit der NI-Box messen, Leerwert, zweiter Sensor und automatisch messen; YarnScope Live mit Merken, Versuch aus der Merk-Zeile und Protokoll.",
@@ -299,6 +312,7 @@ MODULES: List[Module] = [
         key="tt_jets_yarn",
         category="tt_stock",
         web_only=True,
+        features=("manage_jets", "manage_yarn"),
         title={"en": "Manage Jets & Yarn", "de": "Manage Jets & Yarn", "es": "Manage Jets & Yarn", "zh": "Manage Jets & Yarn"},
         summary={"en": "Tutorial: the master-data table, search and filter row, editing in the table, form/new/copy, yarn duplicate check, colours and minimum stock, column layout.",
                  "de": "Tutorial: die Stammdaten-Tabelle, Suche und Filterzeile, in der Tabelle bearbeiten, Formular/Neu/Kopieren, Doppel-Prüfung bei Garnen, Farben und Mindestbestand, Spalten-Layout.",
@@ -310,6 +324,7 @@ MODULES: List[Module] = [
         key="tt_yarn_stock",
         category="tt_stock",
         web_only=True,
+        features=("yarn_stock",),
         title={"en": "Yarn Stock & stock take", "de": "Garnlager & Inventur", "es": "Almacén de hilo e inventario", "zh": "纱线库存与盘点"},
         summary={"en": "Tutorial: overview by yarn and batch with status and minimum stock, editing spools, used in and history, discard, new delivery with labels, go to spool and rack lookup, stock take rounds and checking a location.",
                  "de": "Tutorial: Übersicht nach Garn und Batch mit Status und Mindestbestand, Spulen bearbeiten, Verwendet in und Verlauf, Ausbuchen, neue Lieferung mit Etiketten, Zu Spule und Gestell-Suche, Inventur-Runden und einen Platz prüfen.",
@@ -321,6 +336,7 @@ MODULES: List[Module] = [
         key="tt_image_canvas",
         category="tt_tools",
         web_only=True,
+        features=("image_compare", "canvas"),
         title={"en": "Image Compare & Canvas", "de": "Bildvergleich & Canvas", "es": "Comparar imágenes y Lienzo", "zh": "图像对比与画布"},
         summary={"en": "Tutorial: pictures side by side in a grid, active frame and swapping, annotation tools, saving as PNG or project, PDF pages, Canvas boards with autosave, boards of a series and working on them together.",
                  "de": "Tutorial: Bilder nebeneinander im Raster, aktives Feld und Tauschen, Markier-Werkzeuge, als PNG oder Projekt speichern, PDF-Seiten, Canvas-Bretter mit automatischem Speichern, Bretter einer Serie und gemeinsames Arbeiten.",
@@ -332,6 +348,7 @@ MODULES: List[Module] = [
         key="tt_label_generator",
         category="tt_tools",
         web_only=True,
+        features=("label_generator",),
         title={"en": "Label Generator", "de": "Etiketten-Generator", "es": "Generador de etiquetas", "zh": "标签生成器"},
         summary={"en": "Tutorial: text, logo and table elements, placing and anchoring, static text, data fields and running numbers, copies or one label per trial, start place on the sheet, saving designs.",
                  "de": "Tutorial: Text-, Logo- und Tabellen-Elemente, platzieren und verankern, fester Text, Datenfelder und laufende Nummer, Kopien oder ein Etikett pro Versuch, Startplatz auf dem Bogen, Entwürfe speichern.",
@@ -343,6 +360,7 @@ MODULES: List[Module] = [
         key="tt_calculators",
         category="tt_tools",
         web_only=True,
+        features=("yarn_count", "jet_roi", "air_supply"),
         title={"en": "Small calculators", "de": "Kleine Rechner", "es": "Calculadoras pequeñas", "zh": "小型计算器"},
         summary={"en": "Tutorial: yarn count converter with filaments, plies and notation reader; Jet ROI for one jet and as a multi-jet comparison; air supply network with connecting, pressure check and optimizing.",
                  "de": "Tutorial: Garnfeinheit umrechnen mit Filamenten, Fachung und Bezeichnung lesen; Düsen-ROI für eine Düse und als Mehrfach-Vergleich; Druckluftnetz mit Verbinden, Druckprüfung und Optimieren.",
@@ -354,6 +372,7 @@ MODULES: List[Module] = [
         key="tt_quick_scan",
         category="tt_tools",
         web_only=True,
+        features=("requirement_hub",),
         title={"en": "Requirement Hub & Quick Scan", "de": "Anforderungs-Hub & Quick Scan", "es": "Centro de requisitos y Quick Scan", "zh": "需求中心与快速扫描"},
         summary={"en": "Tutorial: filters (always must), targets as must / weighted / distance, how the score is computed, reading the hits and the ranking, saving rulesets and custom fields.",
                  "de": "Tutorial: Filter (immer Muss), Ziele als Muss / Gewichtet / Distanz, wie der Score entsteht, Treffer und Rangliste lesen, Regelsätze speichern und eigene Felder.",
@@ -365,6 +384,7 @@ MODULES: List[Module] = [
         key="tt_requests",
         category="tt_requests",
         web_only=True,
+        features=("create_request", "my_requests"),
         title={"en": "Create an experiment request", "de": "Experiment-Anfrage stellen", "es": "Crear una solicitud de experimento", "zh": "提交实验申请"},
         summary={"en": "Tutorial: My Requests, filling in the bracket, adding series requests per variant (copy, combinations, paste from Excel), own values, change proposals and reading a request.",
                  "de": "Tutorial: Meine Anfragen, die Klammer ausfüllen, Series Requests pro Variante anlegen (Kopie, Kombinationen, aus Excel), eigene Werte, Änderungsvorschläge und eine Anfrage nachlesen.",
@@ -376,6 +396,7 @@ MODULES: List[Module] = [
         key="tt_series_requests",
         category="tt_requests",
         web_only=True,
+        features=("my_requests", "new_experiment", "add_series"),
         title={"en": "Series requests in practice", "de": "Series Requests im Ablauf", "es": "Series Requests en la práctica", "zh": "系列申请的实际流程"},
         summary={"en": "Tutorial: approving or denying, the lab creating series for a series request, the stamp on the series, correction or refine, proposals and versions, result ready and closing.",
                  "de": "Tutorial: freigeben oder ablehnen, das Labor legt Serien zum Series Request an, der Stempel an der Serie, Korrektur oder Nachschärfen, Vorschläge und Fassungen, Ergebnis bereit und Abschluss.",
@@ -387,6 +408,7 @@ MODULES: List[Module] = [
         key="tt_superuser",
         category="tt_superuser",
         web_only=True,
+        superuser=True,
         title={"en": "For superusers", "de": "Für Superuser", "es": "Para superusuarios", "zh": "超级用户专用"},
         summary={"en": "Tutorial: setting the status of requests, reviewing change proposals, assigning experiments, managing users and their access, and the recycle bin.",
                  "de": "Tutorial: Status von Anfragen setzen, Änderungsvorschläge prüfen, Experimente zuordnen, Benutzer und Zugriffe verwalten und der Papierkorb.",
