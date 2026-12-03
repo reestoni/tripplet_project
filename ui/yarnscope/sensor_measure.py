@@ -831,7 +831,9 @@ def trials_for(series_id: int) -> List[Dict[str, Any]]:
         prefix = f"{int(series_id)}_"
         try:
             with os.scandir(tdms_folder(k)) as it:
-                names[k] = sorted(e.name for e in it if e.name.lower().endswith(".tdms") and e.name.startswith(prefix))
+                # DTY: also the HDF5 files of the Garnsensor P1 (2026-12-03)
+                exts = (".tdms", ".h5") if k == "dty" else (".tdms",)
+                names[k] = sorted(e.name for e in it if e.name.lower().endswith(exts) and e.name.startswith(prefix))
         except OSError:
             names[k] = []
     out = []

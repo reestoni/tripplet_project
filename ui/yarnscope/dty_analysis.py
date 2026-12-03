@@ -61,6 +61,29 @@ except Exception:
     points_per_meter = None
 
 
+# Lengths of the analysis in mm (Garnsensor P1, 2026-12-03): the pipeline was built for the Sensoptic grid of 0.25 mm
+# with 3 points smoothing / minimum run and 2 points merge for the count. P1 profiles are on 0.2 mm, so these lengths
+# are kept in mm and turned into points per signal: 0.25 mm -> 3 and 2 points exactly as before, 0.2 mm -> 4 and 3.
+SMOOTH_MM = 0.75
+COUNT_MERGE_MM = 0.5
+
+
+def pts_for_mm(mm: float, dx_mm: float) -> int:
+    """Points covering at least `mm` on a grid of dx_mm (rounded up; 0.25 mm grids keep their old point counts)."""
+    try:
+        dx = float(dx_mm)
+    except (TypeError, ValueError):
+        dx = 0.25
+    if not dx or dx <= 0:
+        dx = 0.25
+    return max(1, int(np.ceil(mm / dx - 0.02)))
+
+
+def min_seg_pts_for(dx_mm: float) -> int:
+    """Smoothing / minimum run length in points for a grid of dx_mm (3 at 0.25 mm)."""
+    return pts_for_mm(SMOOTH_MM, dx_mm)
+
+
 def _moving_average(y: np.ndarray, k: int = 3) -> np.ndarray:
     """Berechnet einen zentrierten gleitenden Durchschnitt der Breite k.
 
@@ -551,7 +574,7 @@ def analyze_series(
         0.1 * np.std(x_count) + 1e-9)
     h_count = 0.25 * h_count_base
     labels_count = _label_with_hysteresis(x_count, T_raw, h_count)
-    labels_count = _merge_short_runs(labels_count, 2)
+    labels_count = _merge_short_runs(labels_count, pts_for_mm(COUNT_MERGE_MM, dx_mm))
     starts_count = _knot_starts_interpolated(x_count, labels_count, T_raw)
 
     # Robust-Pipeline (für Längen, Klassen, OL usw.)

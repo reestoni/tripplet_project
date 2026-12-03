@@ -30,6 +30,8 @@ from pathlib import Path
 ENV_TDMS_DIR = "TRIPPLET_YARNSCOPE_DTY_DIR"
 DEFAULT_TDMS_DIR = r"H:\Technik\TrippleT\YarnScopeTDMS"
 
+# signal files of a trial: Sensoptic / NI TDMS, and since 2026-12-03 the HDF5 files of the Garnsensor P1
+SIGNAL_SUFFIXES = (".tdms", ".h5")
 MIN_SEG_PTS = 3          # analyze_series(..., min_seg_pts) as used by the tab
 DEFAULT_DX_MM = 0.25     # fallback sample spacing when the TDMS has none
 MAX_TRACE_POINTS = 8000  # default limit for decimated web traces
@@ -114,7 +116,7 @@ def series_has_tdms(series_id: int, base=None) -> bool:
     prefix = f"{series_id}_"
     try:
         for f in base.iterdir():
-            if f.suffix.lower() == ".tdms" and f.stem.startswith(prefix):
+            if f.suffix.lower() in SIGNAL_SUFFIXES and f.stem.startswith(prefix):
                 return True
     except Exception:
         pass
@@ -128,13 +130,13 @@ def find_tdms(series_id: int, versuch_no: int, base=None):
         return None
     try:
         for f in base.iterdir():
-            if f.suffix.lower() == ".tdms" and f.stem.startswith(f"{series_id}_{versuch_no}_"):
+            if f.suffix.lower() in SIGNAL_SUFFIXES and f.stem.startswith(f"{series_id}_{versuch_no}_"):
                 return f
     except Exception:
         pass
     try:
         for f in base.iterdir():
-            if f.suffix.lower() == ".tdms":
+            if f.suffix.lower() in SIGNAL_SUFFIXES:
                 ids = parse_tdms_ids(f.stem)
                 if ids == (series_id, versuch_no):
                     return f
@@ -772,29 +774,47 @@ def analyse_signal_file(path) -> dict:
     in the TDMS file.") for an empty file.
     """
     import numpy as np
-    from ui.yarnscope.dty_analysis import analyze_series
+    from ui.yarnscope.dty_analysis import analyze_series, min_seg_pts_for
     from ui.yarnscope.dty_tdms_reader import (
         read_dty_signal, read_step_mm_from_tdms)
     y = read_dty_signal(str(path))
     dx_mm = read_step_mm_from_tdms(str(path)) or 0.25
     if y is None or len(y) == 0:
         raise ValueError("No signal in the TDMS file.")
-    res = analyze_series(np.asarray(y, dtype=float), float(dx_mm), 3)
+    res = analyze_series(np.asarray(y, dtype=float), float(dx_mm), min_seg_pts_for(dx_mm))
     res["_y_raw"] = y  # numpy-Array direkt behalten (kein .tolist() → kein teurer Copy)
     res["_dx_mm"] = float(dx_mm)
+    if str(path).lower().endswith(".h5"):
+        res["_source"] = "P1"
     return res
+
+
+P1_STAB_KEYS = ("Stab_03", "Stab_06", "Stab_10", "Stab_13",
+                   "Stab_03_model", "Stab_06_model", "Stab_10_model", "Stab_13_model")
+
+
+def p1_compare_only(vals: dict) -> dict:
+    """Garnsensor P1: the stability models are trained on Sensoptic data - their output is kept only for comparison
+    (vals["_stab_compare"], saved with the P1 measurement) and NOT as valid values, until the user releases them
+    (Auftrag 2026-12-03). Knots, CV etc. are physics and stay."""
+    vals["_stab_compare"] = {k: vals.get(k) for k in P1_STAB_KEYS if vals.get(k) is not None}
+    for k in P1_STAB_KEYS:
+        vals[k] = None
+    return vals
 
 
 def extract_values(res: dict, trial_id=None, progress_cb=None) -> dict:
     """Step 2: all DB values (tbllabordtyomat column -> value) incl. stability
     predictions; falls back to extract_basic_vals() if the full extraction fails."""
     try:
-        from ui.yarnscope.dty_analysis import full_extract_vals
+        from ui.yarnscope.dty_analysis import full_extract_vals, min_seg_pts_for
         y_raw = res.get("_y_raw")
         dx_mm = float(res.get("_dx_mm") or 0.25)
         vals = full_extract_vals(
-            res, y_raw, dx_mm, 3, trial_id=trial_id,
+            res, y_raw, dx_mm, min_seg_pts_for(dx_mm), trial_id=trial_id,
             progress_cb=progress_cb)
+        if res.get("_source") == "P1":
+            p1_compare_only(vals)
     except Exception as e:
         vals = extract_basic_vals(res)
     return vals
@@ -892,7 +912,7 @@ def segment_view(res: dict, vals: dict, start_m: float = 0.0, window_m: float = 
     ``pie`` (pie_values()).
     """
     import numpy as np
-    from ui.yarnscope.dty_analysis import _moving_average
+    from ui.yarnscope.dty_analysis import _moving_average, min_seg_pts_for
 
     y_raw = res.get("_y_raw")
     dx_mm = float(res.get("_dx_mm") or 0.25)
@@ -916,7 +936,7 @@ def segment_view(res: dict, vals: dict, start_m: float = 0.0, window_m: float = 
     x_axis = np.arange(start_idx, end_idx) * dx_mm / 1000.0
 
     # Glätten
-    y_smooth = _moving_average(yseg, 3)
+    y_smooth = _moving_average(yseg, min_seg_pts_for(dx_mm))
 
     # Threshold + Klassengrenzen
     T, y_cb, y_ba = thresholds(res)
@@ -1020,7 +1040,7 @@ def smoothed_signal_um(res: dict):
     """``(y_smooth, dx_mm)``: whole signal in µm (x1000 if the median is < 50,
     i.e. stored in mm), moving average k=3; None without signal."""
     import numpy as np
-    from ui.yarnscope.dty_analysis import _moving_average
+    from ui.yarnscope.dty_analysis import _moving_average, min_seg_pts_for
 
     y_raw = res.get("_y_raw")
     dx_mm = float(res.get("_dx_mm") or 0.25)
@@ -1032,7 +1052,7 @@ def smoothed_signal_um(res: dict):
         y_um = y_um * 1000.0
 
     # Glaetten wie Segmentmittel (k=3)
-    y_smooth = _moving_average(y_um, 3)
+    y_smooth = _moving_average(y_um, min_seg_pts_for(dx_mm))
     return y_smooth, dx_mm
 
 
@@ -1092,7 +1112,7 @@ def garnspiegel_inputs(res: dict, start_m: float = 0.0):
     """Keyword arguments for ``GarnCanvas.plot_garnspiegel_dty`` (Garnspiegel
     sub tab, from ``start_m`` to the end of the signal); None without signal."""
     import numpy as np
-    from ui.yarnscope.dty_analysis import _moving_average
+    from ui.yarnscope.dty_analysis import _moving_average, min_seg_pts_for
 
     y_raw = res.get("_y_raw")
     dx_mm = float(res.get("_dx_mm") or 0.25)
@@ -1111,7 +1131,7 @@ def garnspiegel_inputs(res: dict, start_m: float = 0.0):
 
     # Ab Startpunkt schneiden – per_run Indizes entsprechend verschieben
     y_um = y_um_full[start_idx:]
-    y_smooth = _moving_average(y_um, 3)
+    y_smooth = _moving_average(y_um, min_seg_pts_for(dx_mm))
 
     # ── Schwellenwerte ───────────────────────────────────────────────────
     T, y_cb, y_ba = thresholds(res)
@@ -1254,7 +1274,7 @@ def run_process_comparison(trials, bin_width: float, cache=None):
     errors = "V003: reason; …" for skipped trials.
     """
     import numpy as np
-    from ui.yarnscope.dty_analysis import _moving_average, analyze_series
+    from ui.yarnscope.dty_analysis import _moving_average, analyze_series, min_seg_pts_for
     from ui.yarnscope.dty_tdms_reader import read_dty_signal, read_step_mm_from_tdms
 
     cache = cache if cache is not None else {}
@@ -1277,7 +1297,7 @@ def run_process_comparison(trials, bin_width: float, cache=None):
             y = np.asarray(y_raw, dtype=float)
             # Vergleichswerte sind absichtlich unabhängig von der
             # aktuellen Fensteransicht: immer die ganze Messstrecke.
-            yseg = _moving_average(y, 3)
+            yseg = _moving_average(y, min_seg_pts_for(dx_mm))
             x = np.arange(len(y)) * dx_mm / 1000.0
             analysis = analyze_process_wave(x, yseg, bin_width)
             if analysis is None:
@@ -1292,7 +1312,7 @@ def run_process_comparison(trials, bin_width: float, cache=None):
             # exakt dieselbe Pipeline wie beim "Analyze"-Button.
             cls_info = res.get("classes") if res else None
             if not cls_info:
-                cls_info = analyze_series(y, dx_mm, 3).get("classes")
+                cls_info = analyze_series(y, dx_mm, min_seg_pts_for(dx_mm)).get("classes")
             per_run = (cls_info or {}).get("per_run", [])
             open_seg_x, open_seg_y = opening_segment_series(per_run, yseg, x)
 

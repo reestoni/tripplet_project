@@ -82,6 +82,20 @@ def _try_parse_mm(value, unit_hint: str | None = None):
         return None
 
 
+# Garnsensor P1 (2026-12-03): HDF5 files (.h5) go through the same functions - the evaluated 100 m profile in µm on the
+# 0.2 mm grid (ui/yarnscope/garnsensor/evaluation.read_profile; evaluates the file first if needed). DTY only.
+P1_SUFFIX = ".h5"
+
+
+def _is_p1(path) -> bool:
+    return str(path).lower().endswith(P1_SUFFIX)
+
+
+def _p1_profile(path):
+    from ui.yarnscope.garnsensor.evaluation import read_profile
+    return read_profile(path)
+
+
 def read_first_numeric_channel(path: Path):
     """Liest den ersten numerischen Kanal aus einer TDMS-Datei.
 
@@ -96,6 +110,8 @@ def read_first_numeric_channel(path: Path):
         numpy-Array (float64) mit den Messwerten, oder None wenn kein
         numerischer Kanal gefunden wurde oder die Datei nicht lesbar ist.
     """
+    if _is_p1(path):
+        return _p1_profile(path)[0]
     tdms = TdmsFile.read(str(path))
     for grp in tdms.groups():
         for ch in grp.channels():
@@ -125,6 +141,8 @@ def read_step_mm_from_tdms(path: Path) -> float | None:
     Returns:
         Schrittweite in mm als float, oder None wenn nicht ermittelbar.
     """
+    if _is_p1(path):
+        return _p1_profile(path)[1]
     try:
         tdms = TdmsFile.read(str(path))
     except Exception:
@@ -289,6 +307,8 @@ def read_axis_channels(path: Path):
     conventions (see read_dty_signal()/read_aty_signal()), so scaling is
     each domain's own responsibility, not this shared low-level reader's.
     """
+    if _is_p1(path):
+        return _p1_profile(path)[0], None
     tdms = TdmsFile.read(str(path))
     channels = _numeric_data_channels(tdms)
     if not channels:
@@ -328,6 +348,8 @@ def read_dty_signal(path: Path):
     revisit once more dual-axis DTY series accumulate, the same way
     suggest_radar_bounds() gets rerun for ATY.
     """
+    if _is_p1(path):
+        return _p1_profile(path)[0]
     x, y = read_axis_channels(path)
     if x is None:
         return None
