@@ -187,7 +187,7 @@ class P1Session:
             cal = calibration or self.calibration
             t, ident = self.tara, self.dev.ident
             all_attrs = {
-                "device": "P1", "device_id": ident.get("text"), "serial": ident.get("serial"),
+                "device": ident.get("model") or "P1", "device_id": ident.get("text"), "serial": ident.get("serial"),
                 "fw_version": ident.get("fw"), "protocol_version": p.VERSION, "simulated": self.simulated,
                 "fs_hz": p.FS_HZ, "vref_v": p.VREF_V,
                 "started_at": _dt.datetime.now().isoformat(timespec="seconds"),

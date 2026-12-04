@@ -45,6 +45,7 @@ START_TOL = 0.15                    # ... speeds within 15 % of their median -> 
 F_HELD = 1                          # no valid correlation: last valid speed used
 F_REVERSED = 2                      # direction other than at the first valid block
 F_RANGE = 4                         # a peak was found but outside 30-1200 m/min
+F_JUMP = 8                          # only set by the P2 firmware: valid speed jumped > 15 % ("shaking"), a hint only
 
 
 class SpeedEstimator:
