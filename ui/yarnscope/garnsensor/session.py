@@ -174,9 +174,11 @@ class P1Session:
     # ------------------------------------------------------------------------------------------ measuring
     def start(self, path, attrs: Dict[str, Any], context: Dict[str, Any], stop_m: float = STOP_M,
               on_finished: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
-              calibration: Optional[Calibration] = None, max_s: float = MAX_RUN_S) -> None:
+              calibration: Optional[Calibration] = None, max_s: float = MAX_RUN_S,
+              fixed_speed: Optional[float] = None) -> None:
         """context = what the page shows (series, trial, user ...). on_finished(result) runs in the run thread after the
-        file is closed (evaluation + database) and returns what is added to the result."""
+        file is closed (evaluation + database) and returns what is added to the result.
+        fixed_speed (m/min): length = this speed x time instead of the measured speed (live_speed, fixed mode)."""
         with self.lock:
             if self.dev is None or not self.dev.connected:
                 raise DeviceError("not_connected", "Not connected.")
@@ -194,9 +196,10 @@ class P1Session:
                 "tara_dark_a": t["dark_a"], "tara_dark_b": t["dark_b"], "tara_leer_a": t["leer_a"],
                 "tara_leer_b": t["leer_b"], "tara_at": t["at"],
                 "channel_spacing_mm": cal.spacing_mm, "field_mm": cal.field_mm, "diameter_calib": cal.to_json(),
-                "stop_length_m": stop_m, **attrs}
+                "stop_length_m": stop_m, "speed_mode": "fixed" if fixed_speed else "auto",
+                **({"fixed_speed_m_min": float(fixed_speed)} if fixed_speed else {}), **attrs}
             rec = HDF5Recorder(path, all_attrs)
-            self._est = SpeedEstimator(spacing_mm=cal.spacing_mm, stop_m=stop_m)
+            self._est = SpeedEstimator(spacing_mm=cal.spacing_mm, stop_m=stop_m, fixed_m_min=fixed_speed)
             self._q = queue.Queue()
             self._sig_a, self._sig_b = [], []
             self._rest_a, self._rest_b = np.zeros(0, np.uint16), np.zeros(0, np.uint16)
@@ -302,6 +305,8 @@ class P1Session:
             result = {"path": str(path), "file": path.name, "stop_reason": reason, "checks": checks,
                       "length_m_live": attrs["length_m_live"], "mean_speed_m_min": attrs["mean_speed_m_min"],
                       "valid_speed_ratio": attrs["valid_speed_ratio"], "samples": rec.n,
+                      "fixed_speed_m_min": est.fixed_m_min, "measured_speed_m_min": est.measured_m_min(True),
+                      "measured_ratio": est.measured_ratio(),
                       "duration_s": attrs["duration_s"], "context": run["context"],
                       "valid": reason in ("length", "manual", "time") and not checks["flags"]}
             self.result = result
@@ -393,7 +398,8 @@ class P1Session:
                         "stop_m": run["stop_m"], "progress": min(1.0, est.length_m / run["stop_m"]) if run["stop_m"] else None,
                         "speed_m_min": est.speed_m_min(), "quality": float(np.mean(q_recent)) if q_recent else None,
                         "valid_recent": est.valid_ratio_recent(), "started": est.first_valid_index is not None,
-                        "direction": est.direction, "samples": run["received"]},
+                        "direction": est.direction, "samples": run["received"],
+                        "fixed_m_min": est.fixed_m_min, "measured_m_min": est.measured_m_min()},
                 "signal": {"a": np.round(p.to_volt(sa), 4).tolist(), "b": np.round(p.to_volt(sb), 4).tolist(),
                            "dt_ms": DISPLAY_DECIM / p.FS_HZ * 1000.0},
                 "speed": [[round(t / 1000.0, 2), round(v * 60.0, 1) if v == v else None, bool(ok)]

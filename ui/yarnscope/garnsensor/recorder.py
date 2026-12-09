@@ -104,6 +104,11 @@ class HDF5Recorder:
                     if key in g:
                         del g[key]
                     g.create_dataset(key, data=np.asarray(speed.get(key, []), dtype=dtype))
-                set_attrs(g, {k: v for k, v in speed.items() if k not in ("t_ms", "v_m_s", "quality", "flags")})
+                if "v_measured_m_s" in speed:                     # fixed speed: what the correlation found
+                    if "v_measured_m_s" in g:
+                        del g["v_measured_m_s"]
+                    g.create_dataset("v_measured_m_s", data=np.asarray(speed["v_measured_m_s"], dtype="<f4"))
+                set_attrs(g, {k: v for k, v in speed.items()
+                              if k not in ("t_ms", "v_m_s", "quality", "flags", "v_measured_m_s") and v is not None})
             set_attrs(f, {"n_samples": self.n, **(attrs or {})})
         return self.path

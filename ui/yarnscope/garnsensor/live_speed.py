@@ -16,6 +16,10 @@ peak while the yarn still stands must not fix direction and length); from the fi
 v x block time, an invalid block keeps the last valid speed (flag 1), a block in the other direction is not used.
 Auto stop when the length reaches stop_m (101.5 m = 100 m + 1.5 m reserve). "No yarn / no correlation" while less than
 half of the blocks of the last 2 s were valid - also before the yarn is in and while starting up.
+
+Fixed speed (Nutzerwunsch 2026-12-09, TDMS Inspector): fixed_m_min given -> the run starts with the first block,
+length = fixed speed x time, every block counts as valid (nothing "held"). The correlation still runs and is kept as
+v_measured_m_s (comparison on the page and in the file); its first valid sign fixes the direction (else A before B).
 """
 from __future__ import annotations
 
@@ -50,7 +54,9 @@ F_JUMP = 8                          # only set by the P2 firmware: valid speed j
 
 class SpeedEstimator:
     def __init__(self, spacing_mm: float = 10.0, fs: float = p.FS_HZ, block_s: float = BLOCK_S,
-                 v_range=V_RANGE, stop_m: Optional[float] = STOP_M):
+                 v_range=V_RANGE, stop_m: Optional[float] = STOP_M, fixed_m_min: Optional[float] = None):
+        self.fixed_m_min = float(fixed_m_min) if fixed_m_min else None
+        self.v_measured: List[float] = []                 # m/s per block from the correlation (NaN = none)
         self.spacing_mm, self.fs, self.block = float(spacing_mm), float(fs), int(round(block_s * fs))
         self.block_s = self.block / self.fs
         self.v_range = (float(v_range[0]), float(v_range[1]))
@@ -130,6 +136,9 @@ class SpeedEstimator:
             v = None
         elif v is not None:
             self._rev_run = 0
+        if self.fixed_m_min:
+            self._fixed_block(t_ms, r, v, sign)
+            return
         ok = v is not None
         i = len(self.valid)
         self.t_ms.append(t_ms)
@@ -166,7 +175,40 @@ class SpeedEstimator:
         if self.stop_m and self.length_m >= self.stop_m:
             self.stop_reached = True
 
+    def _fixed_block(self, t_ms: float, r: Dict[str, Any], v: Optional[float], sign: int) -> None:
+        """Fixed speed: counted from the first block, the measured speed only kept for comparison."""
+        if v is not None and not self.direction:
+            self.direction = sign
+        self.v_measured.append(v / 60.0 if v is not None else float("nan"))
+        if self.first_valid_index is None:
+            self.first_valid_index, self.first_valid_ms = 0, 0.0
+        self.t_ms.append(t_ms)
+        self.quality.append(float(r["corr"]) if r.get("corr") is not None else float("nan"))
+        self.valid.append(True)
+        self.flags.append(0)
+        self._sign.append(sign)
+        self._start += self.block
+        self.v_m_s.append(self.fixed_m_min / 60.0)
+        self.last_v = self.fixed_m_min
+        self.length_m += self.fixed_m_min / 60.0 * self.block_s
+        if self.stop_m and self.length_m >= self.stop_m:
+            self.stop_reached = True
+
     # ------------------------------------------------------------------------------------------ results
+    def measured_m_min(self, all_blocks: bool = False) -> Optional[float]:
+        """Fixed speed only: mean of the speeds the correlation found (last 0.5 s, or the whole run)."""
+        if not self.fixed_m_min:
+            return None
+        k = len(self.v_measured) if all_blocks else max(1, int(round(AVG_S / self.block_s)))
+        vals = [v * 60.0 for v in self.v_measured[-k:] if v == v]
+        return float(np.mean(vals)) if vals else None
+
+    def measured_ratio(self) -> Optional[float]:
+        """Fixed speed only: share of blocks in which the correlation found a speed."""
+        if not self.fixed_m_min or not self.v_measured:
+            return None
+        return float(np.mean([v == v for v in self.v_measured]))
+
     def speed_m_min(self) -> Optional[float]:
         """Mean of the valid speeds of the last 0.5 s (display)."""
         k = max(1, int(round(AVG_S / self.block_s)))
@@ -179,6 +221,8 @@ class SpeedEstimator:
         return float(np.mean(recent)) if recent else 0.0
 
     def no_yarn(self) -> bool:
+        if self.fixed_m_min:
+            return False
         return self.valid_ratio_recent() < VALID_MIN
 
     def valid_ratio(self) -> Optional[float]:
@@ -199,7 +243,11 @@ class SpeedEstimator:
         """For HDF5 /speed (recorder.finish)."""
         return {"t_ms": self.t_ms, "v_m_s": self.v_m_s, "quality": self.quality, "flags": self.flags,
                 "block_s": self.block_s, "direction": self.direction, "spacing_mm": self.spacing_mm,
-                "first_valid_ms": self.first_valid_ms, "method": "sensor_pair.find_delay per block"}
+                "first_valid_ms": self.first_valid_ms,
+                "method": "fixed speed (set by hand)" if self.fixed_m_min else "sensor_pair.find_delay per block",
+                "mode": "fixed" if self.fixed_m_min else "auto",
+                **({"fixed_m_min": self.fixed_m_min, "v_measured_m_s": self.v_measured,
+                    "measured_mean_m_min": self.measured_m_min(True)} if self.fixed_m_min else {})}
 
 
 def estimate(a: np.ndarray, b: np.ndarray, spacing_mm: float = 10.0, fs: float = p.FS_HZ,
