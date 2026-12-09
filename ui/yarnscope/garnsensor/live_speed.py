@@ -6,8 +6,10 @@ is found with sensor_pair.find_delay (normalised cross-correlation by FFT, runni
 samples), and
     v = channel spacing (10 mm) / delay.
 P1 differs only in the numbers: blocks of 0.1 s (10 values per second instead of 1, the run is only ~10 s long at
-600 m/min), correlated at 50 kHz (mean of 4 samples), trusted from a correlation of 0.5 (MIN_QUALITY - both channels
-are the same optics on the same yarn; the empty device reaches 0.31 through electronic interference), the search
+600 m/min), correlated at 50 kHz (mean of 4 samples), band-pass filtered per block (BAND_MM: wavelengths 0.6-12 mm of the
+yarn at the expected speed, at most 1 kHz high-pass; machine test 09.12.2026: a slow movement of the yarn (~13 Hz) shows on
+BOTH channels at the same time and hid the delay - 0 of 82 blocks valid at 744 m/min, with the filter 73 of 82, median
+753 m/min), trusted from a correlation of 0.35 (MIN_QUALITY; 0.5 before the filter; the empty device stays below 0.2), the search
 limited to the delays of 30-1200 m/min, and both signs searched until the first valid value fixes the running
 direction (A before B = +1); a later reversal sets a flag.
 
@@ -38,7 +40,10 @@ VALID_WINDOW_S = 2.0
 VALID_MIN = 0.5
 AVG_S = 0.5
 
-MIN_QUALITY = 0.5                   # P1: both channels see the same yarn with the same optics -> a real peak is high
+MIN_QUALITY = 0.35                  # after the band-pass (09.12.2026: p1_3/p1_4 at the machine median 0.44-0.56; 0.3 let
+                                    # single wrong blocks through, the empty device and a hand pull stay below)
+BAND_MM = (12.0, 0.6)               # band-pass per block: yarn wavelengths 12 mm ... 0.6 mm at the expected speed
+BAND_LO_HZ = (50.0, 1000.0)         # high-pass limits (slow speeds: lower edge, never above 1 kHz)
 DECIMATE = 4                        # 200 kHz -> 50 kHz (mean of 4): less noise, and the electronic interference the
                                     # empty device shows on both channels (~58 kHz, test 03.12.2026: corr 0.27-0.31
                                     # at lags of 100-124 samples) is averaged away
@@ -50,6 +55,18 @@ F_HELD = 1                          # no valid correlation: last valid speed use
 F_REVERSED = 2                      # direction other than at the first valid block
 F_RANGE = 4                         # a peak was found but outside 30-1200 m/min
 F_JUMP = 8                          # only set by the P2 firmware: valid speed jumped > 15 % ("shaking"), a hint only
+
+
+def _band(x: np.ndarray, fs: float, v_m_min: float) -> np.ndarray:
+    """Band-pass by FFT: keeps the yarn structure (knots, wavelengths BAND_MM at v_m_min), removes slow common movement
+    of the yarn (both channels at once) and fast noise."""
+    v_mm_s = float(v_m_min) / 60.0 * 1000.0
+    lo = min(BAND_LO_HZ[1], max(BAND_LO_HZ[0], v_mm_s / BAND_MM[0]))
+    hi = min(0.45 * fs, v_mm_s / BAND_MM[1])
+    X = np.fft.rfft(x - x.mean())
+    fr = np.fft.rfftfreq(len(x), 1.0 / fs)
+    X[(fr < lo) | (fr > hi)] = 0
+    return np.fft.irfft(X, len(x))
 
 
 class SpeedEstimator:
@@ -117,6 +134,7 @@ class SpeedEstimator:
         k = len(a) // DECIMATE * DECIMATE
         af = a[:k].astype(np.float64).reshape(-1, DECIMATE).mean(axis=1)
         bf = b[:k].astype(np.float64).reshape(-1, DECIMATE).mean(axis=1)
+        af, bf = _band(af, self.fs_c, v_guess), _band(bf, self.fs_c, v_guess)
         r1, r2 = self._search(af, bf, +1, mm_per_sample), self._search(af, bf, -1, mm_per_sample)
         r = max((r1, r2), key=lambda x: x["corr"] if x["corr"] is not None else -9.0)
         flag = 0

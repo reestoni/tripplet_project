@@ -211,3 +211,15 @@ def test_yarnscope_reads_p1_files(tmp_path):
     dty_service.p1_compare_only(vals)
     assert vals["Stab_03"] is None and vals["_stab_compare"]["Stab_03"] == 50.0 and vals["FPm"] == 80.0
     s.disconnect()
+
+
+def test_speed_band_pass_on_machine_recording():
+    """Machine test 09.12.2026 (p1_4, DTY at 744 m/min, 1.2 s excerpt): a slow movement of the yarn on both channels at
+    once hid the delay (0 valid blocks before the band-pass); now the run starts and the speed is close to the machine."""
+    import numpy as np
+    from pathlib import Path
+    from ui.yarnscope.garnsensor import live_speed
+    d = np.load(Path(__file__).parent / "data" / "garnsensor_machine_744_20261209.npz")
+    est = live_speed.estimate(d["a"], d["b"])
+    assert est.first_valid_index is not None and sum(est.valid) >= 9
+    assert 725 <= est.mean_speed_m_min() <= 780          # 744 at the machine; measured ~755 (spacing not calibrated)
