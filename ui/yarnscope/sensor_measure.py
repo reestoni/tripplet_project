@@ -330,6 +330,8 @@ class NidaqmxDaq(Daq):
             out = np.empty((len(channels), n))
             got = 0
             task.start()
+            if progress:
+                progress(0, n)                           # recording runs (P1 started at the same moment, 2026-12-09)
             while got < n:
                 if cancel and cancel():
                     raise MeasureError("cancelled", "cancelled")
