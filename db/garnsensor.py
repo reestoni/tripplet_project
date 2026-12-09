@@ -81,18 +81,22 @@ def _now() -> str:
 
 
 # ------------------------------------------------------------------------------------------ devices / calibration
-def device_calibration(serial: Optional[str]) -> Calibration:
-    """Calibration of a device; defaults (ideal formula, 10 mm) when unknown or the table is missing."""
+def device_calibration(serial: Optional[str], head: str = "inline") -> Calibration:
+    """Calibration of a device for one sensor head (heads.py); defaults (ideal formula, the head's spacing) when unknown
+    or the table is missing."""
+    from ui.yarnscope.garnsensor import calibration as cal_mod
+    from ui.yarnscope.garnsensor import heads
+    h = heads.get(head)
     if not serial or not tables_ready():
-        return Calibration()
+        return Calibration(spacing_mm=h.spacing_mm, head=h.key)
     from db.connection import fetch_all
     rows = fetch_all("SELECT ChannelSpacingMm, FieldMm, DiameterCalibJSON FROM tblGarnsensorDevice WHERE Serial = ?",
                      [str(serial)])
     if not rows:
-        return Calibration()
+        return Calibration(spacing_mm=h.spacing_mm, head=h.key)
     r = rows[0]
-    return Calibration.from_json(r.get("DiameterCalibJSON"), spacing_mm=r.get("ChannelSpacingMm"),
-                                 field_mm=r.get("FieldMm"))
+    return cal_mod.for_head(r.get("DiameterCalibJSON"), h.key, spacing_mm=r.get("ChannelSpacingMm"),
+                            field_mm=r.get("FieldMm"), default_spacing_mm=h.spacing_mm)
 
 
 def device_row(serial: str) -> Optional[Dict[str, Any]]:
@@ -114,13 +118,22 @@ def ensure_device(serial: str, name: Optional[str] = None) -> None:
 
 
 def save_calibration(serial: str, cal: Calibration, user_id: Optional[int]) -> bool:
+    """Saves the calibration of cal.head; the other heads of the device stay. The columns ChannelSpacingMm / FieldMm
+    keep the values of the first head ("inline")."""
     if not tables_ready():
         return False
     from db.connection import execute
+    from ui.yarnscope.garnsensor import calibration as cal_mod
     ensure_device(serial)
-    execute("UPDATE tblGarnsensorDevice SET ChannelSpacingMm = ?, FieldMm = ?, DiameterCalibJSON = ?, CalibratedAt = ?, "
-            "CalibratedBy = ?, UpdatedAt = ? WHERE Serial = ?",
-            [cal.spacing_mm, cal.field_mm, cal.to_json(), _now(), user_id, _now(), str(serial)])
+    row = device_row(serial) or {}
+    text = cal_mod.merge_head(row.get("DiameterCalibJSON"), cal)
+    if (cal.head or "inline") == "inline":
+        execute("UPDATE tblGarnsensorDevice SET ChannelSpacingMm = ?, FieldMm = ?, DiameterCalibJSON = ?, CalibratedAt = ?, "
+                "CalibratedBy = ?, UpdatedAt = ? WHERE Serial = ?",
+                [cal.spacing_mm, cal.field_mm, text, _now(), user_id, _now(), str(serial)])
+    else:
+        execute("UPDATE tblGarnsensorDevice SET DiameterCalibJSON = ?, CalibratedAt = ?, CalibratedBy = ?, UpdatedAt = ? "
+                "WHERE Serial = ?", [text, _now(), user_id, _now(), str(serial)])
     return True
 
 

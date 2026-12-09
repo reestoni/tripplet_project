@@ -19,10 +19,11 @@ from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 
+from ui.yarnscope.garnsensor import heads as heads_mod
 from ui.yarnscope.garnsensor import protocol as p
 from ui.yarnscope.garnsensor.calibration import Calibration
 from ui.yarnscope.garnsensor.device import DeviceError, GarnsensorDevice
-from ui.yarnscope.garnsensor.live_speed import STOP_M, SpeedEstimator
+from ui.yarnscope.garnsensor.live_speed import STOP_M, SpeedEstimator, for_head
 from ui.yarnscope.garnsensor.recorder import HDF5Recorder
 
 TARA_OLD_S = 600.0              # hint when the tara is older than 10 min
@@ -46,6 +47,7 @@ class P1Session:
         self.tara: Optional[Dict[str, Any]] = None
         self.events: List[Dict[str, Any]] = []
         self.calibration = Calibration()
+        self.head = heads_mod.get(None)           # sensor head mounted (heads.py) - chosen on the page
         self.run: Optional[Dict[str, Any]] = None
         self.result: Optional[Dict[str, Any]] = None
         self._q: "queue.Queue[Any]" = queue.Queue()
@@ -114,6 +116,18 @@ class P1Session:
         else:
             self.state = "disconnected"
         self.error = f"Connection lost: {reason}"
+
+    def set_head(self, key: str, calibration: Optional[Calibration] = None) -> None:
+        """Another sensor head is mounted: its calibration (spacing, diameter curve) applies from the next run on.
+        The tara stays (it is taken again anyway after a head change - the page says so)."""
+        with self.lock:
+            if self.state in ("measuring", "stopping", "evaluating", "calibrating"):
+                raise DeviceError("busy", "A measurement is running.")
+            if not heads_mod.is_known(key):
+                raise DeviceError("bad_head", "Unknown sensor head.", head=str(key))
+            self.head = heads_mod.get(key)
+            self.calibration = calibration or Calibration(spacing_mm=self.head.spacing_mm, head=self.head.key)
+            self._event("head", self.head.key)
 
     # ------------------------------------------------------------------------------------------ tara
     def do_tara(self) -> Dict[str, Any]:
@@ -196,10 +210,11 @@ class P1Session:
                 "tara_dark_a": t["dark_a"], "tara_dark_b": t["dark_b"], "tara_leer_a": t["leer_a"],
                 "tara_leer_b": t["leer_b"], "tara_at": t["at"],
                 "channel_spacing_mm": cal.spacing_mm, "field_mm": cal.field_mm, "diameter_calib": cal.to_json(),
+                **heads_mod.as_attrs(self.head),
                 "stop_length_m": stop_m, "speed_mode": "fixed" if fixed_speed else "auto",
                 **({"fixed_speed_m_min": float(fixed_speed)} if fixed_speed else {}), **attrs}
             rec = HDF5Recorder(path, all_attrs)
-            self._est = SpeedEstimator(spacing_mm=cal.spacing_mm, stop_m=stop_m, fixed_m_min=fixed_speed)
+            self._est = for_head(self.head, spacing_mm=cal.spacing_mm, stop_m=stop_m, fixed_m_min=fixed_speed)
             self._q = queue.Queue()
             self._sig_a, self._sig_b = [], []
             self._rest_a, self._rest_b = np.zeros(0, np.uint16), np.zeros(0, np.uint16)
@@ -372,9 +387,11 @@ class P1Session:
                                "tara": {k: v for k, v in (self.tara or {}).items() if k != "at_ts"} or None,
                                "tara_age_s": round(time.time() - self.tara["at_ts"]) if self.tara else None,
                                "warnings": self.tara_warnings(), "events": self.events[-8:],
-                               "result": _public(self.result), "calibration": {
+                               "result": _public(self.result), "head": self.head.key,
+                               "heads": heads_mod.listing(), "calibration": {
                                    "spacing_mm": self.calibration.spacing_mm, "field_mm": self.calibration.field_mm,
-                                   "source": self.calibration.source, "placeholder": self.calibration.placeholder}}
+                                   "source": self.calibration.source, "placeholder": self.calibration.placeholder,
+                                   "head": self.calibration.head}}
         run, est = self.run, self._est
         if run and est is not None and self.state in ("measuring", "stopping", "evaluating", "done", "ready", "error"):
             warn = list(out["warnings"])

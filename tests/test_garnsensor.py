@@ -223,3 +223,78 @@ def test_speed_band_pass_on_machine_recording():
     est = live_speed.estimate(d["a"], d["b"])
     assert est.first_valid_index is not None and sum(est.valid) >= 9
     assert 725 <= est.mean_speed_m_min() <= 780          # 744 at the machine; measured ~755 (spacing not calibrated)
+
+
+# ------------------------------------------------------------------------------------------------ sensor heads (2026-12-09)
+from ui.yarnscope.garnsensor import heads  # noqa: E402
+
+
+def test_heads_defaults_and_old_files():
+    assert heads.get(None).key == "inline" and heads.get("nonsense").key == "inline"
+    assert heads.get("cross90").combine == "mean" and heads.get("cross90").spacing_mm == 20.0
+    assert heads.is_known("cross90") and not heads.is_known("x") and not heads.is_known(None)
+    assert heads.as_attrs(heads.get("cross90"))["head"] == "cross90"
+    assert {h["key"] for h in heads.listing()} == {"inline", "cross90"}
+
+
+def test_calibration_one_per_head():
+    flat = cal.Calibration(spacing_mm=9.85, source="wire", curve_a=[1.2, 0], curve_b=[1.5, 0]).to_json()
+    c = cal.for_head(flat, "inline", spacing_mm=9.85)                 # old flat text = the first head
+    assert c.head == "inline" and c.curve_a == [1.2, 0] and c.spacing_mm == 9.85
+    x = cal.for_head(flat, "cross90", default_spacing_mm=20.0)       # nothing stored yet for the new head
+    assert x.head == "cross90" and x.spacing_mm == 20.0 and x.curve_a is None and x.source == "ideal"
+    x.curve_a, x.source, x.spacing_mm = [2.0, 0], "wire", 19.7
+    text = cal.merge_head(flat, x)
+    assert cal.for_head(text, "cross90").curve_a == [2.0, 0] and cal.for_head(text, "cross90").spacing_mm == 19.7
+    assert cal.for_head(text, "inline").curve_a == [1.2, 0]          # the first head kept
+    c.curve_b = [1.6, 0]
+    text = cal.merge_head(text, c)
+    assert cal.for_head(text, "inline").curve_b == [1.6, 0] and cal.for_head(text, "cross90").spacing_mm == 19.7
+
+
+def _two_views(v_m_min, seconds, spacing_mm, seed=5):
+    """Synthetic cross90 head: both views see the same knots but differently (B = half the knots of A + its own
+    yarn), B lies spacing_mm behind A. Raw codes like the device (empty 40'000, dark 4'000, 2 mm field)."""
+    y1, y2 = SyntheticYarn(seed=seed, depth=(0.25, 0.4)), SyntheticYarn(seed=seed + 50, depth=(0.25, 0.4))
+    rng = np.random.default_rng(seed)
+    n = int(seconds * p.FS_HZ)
+    pos = np.arange(n) / p.FS_HZ * v_m_min / 60.0 * 1000.0 + 50.0
+    da = y1.diameter_mm(pos)
+    db = 0.5 * y1.diameter_mm(pos - spacing_mm) + 0.5 * y2.diameter_mm(pos - spacing_mm)
+    code = lambda d: (4000 + 36000 * (1.0 - d / 2.0) + rng.normal(0, 40, n)).clip(0, 65535).astype(np.uint16)
+    return code(da), code(db)
+
+
+@pytest.mark.parametrize("v", [400, 744, 1100])
+def test_cross90_speed_from_two_views(v):
+    a, b = _two_views(v, 4.0, 20.0)
+    e = live_speed.estimate(a, b, 20.0, head=heads.get("cross90"))
+    assert e.block_s == 0.5 and e.direction == 1
+    assert abs(e.mean_speed_m_min() - v) / v < 0.01
+    assert e.valid_ratio() >= 0.8
+
+
+def test_cross90_run_writes_head_and_mean(tmp_path):
+    yarn = SyntheticYarn(seed=4, depth=(0.3, 0.45))
+    s = P1Session()
+    s.connect(serial_obj=MockSerial(realtime=False, speed_m_min=900, yarn=yarn), simulated=True)
+    s.set_head("cross90", cal.Calibration(spacing_mm=10.0, head="cross90"))   # the mock has 10 mm
+    with pytest.raises(DeviceError):
+        s.set_head("nope")
+    assert s.view()["head"] == "cross90"
+    s.do_tara()
+    path = tmp_path / "free_cross.h5"
+    s.start(path, {}, {"x": 1}, stop_m=6.0, fixed_speed=900)
+    for _ in range(300):
+        if s.state not in ("measuring", "stopping", "evaluating"):
+            break
+        time.sleep(0.05)
+    ev = evaluation.evaluate(path)
+    assert ev["ok"] and ev["head"] == "cross90"
+    with h5py.File(path, "r") as f:
+        assert f.attrs["head"] == "cross90" and f.attrs["head_combine"] == "mean"
+        assert f["length"].attrs["head"] == "cross90" and "(A+B)/2" in f["length"].attrs["method"]
+        d, da, db = (f["length/" + k][:].astype(float) for k in ("diameter_um", "diameter_a_um", "diameter_b_um"))
+        both = np.isfinite(da) & np.isfinite(db)
+        assert np.allclose(d[both], (da[both] + db[both]) / 2.0, atol=0.05)
+    s.disconnect()

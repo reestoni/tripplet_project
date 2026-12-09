@@ -36,6 +36,7 @@ class Calibration:
     source: str = "ideal"                          # ideal | wire | ...
     placeholder: bool = False                      # made with the placeholder wire diameter
     points: List[Dict[str, float]] = field(default_factory=list)
+    head: str = "inline"                           # sensor head this calibration belongs to (heads.py)
 
     def diameter_mm(self, tau: np.ndarray, channel: str) -> np.ndarray:
         x = 1.0 - np.asarray(tau, dtype=float)
@@ -94,7 +95,7 @@ def static_transmission(a: np.ndarray, b: np.ndarray, tara: Dict[str, float]) ->
 
 def wire_result(tau: Dict[str, float], wire_mm: float, base: Calibration) -> Dict[str, Any]:
     """One wire measurement -> new calibration (factor per channel) + what the ideal formula would have said."""
-    cal = Calibration(spacing_mm=base.spacing_mm, field_mm=base.field_mm, source="wire",
+    cal = Calibration(spacing_mm=base.spacing_mm, field_mm=base.field_mm, source="wire", head=base.head,
                       placeholder=bool(WIRE_IS_PLACEHOLDER and abs(wire_mm - WIRE_PLACEHOLDER_MM) < 1e-9),
                       points=[{"wire_mm": wire_mm, "tau_a": tau["tau_a"], "tau_b": tau["tau_b"]}])
     cal.curve_a = fit_curve([(tau["tau_a"], wire_mm)])
@@ -102,6 +103,50 @@ def wire_result(tau: Dict[str, float], wire_mm: float, base: Calibration) -> Dic
     ideal = {ch: (1.0 - tau[f"tau_{ch}"]) * base.field_mm for ch in ("a", "b")}
     return {"calibration": asdict(cal), "ideal_mm": ideal, "factor_a": cal.curve_a[0], "factor_b": cal.curve_b[0],
             "placeholder": cal.placeholder}
+
+
+# ------------------------------------------------------------------------------------------ one calibration per head
+# The device row keeps ONE JSON text (tblGarnsensorDevice.DiameterCalibJSON). Since 2026-12-09 a device can carry
+# several heads (heads.py); the text is then {"heads": {"inline": {...}, "cross90": {...}}}. The old flat text is the
+# calibration of the first head ("inline"), so nothing has to be migrated.
+def for_head(text: Optional[str], head_key: str, spacing_mm: Optional[float] = None,
+             field_mm: Optional[float] = None, default_spacing_mm: Optional[float] = None) -> Calibration:
+    """The calibration of one head out of the device text. spacing_mm / field_mm (device columns) count only for the
+    first head; another head without a stored calibration gets its default spacing."""
+    d: Dict[str, Any] = {}
+    if text:
+        try:
+            d = json.loads(text) or {}
+        except (ValueError, TypeError):
+            d = {}
+    if isinstance(d, dict) and isinstance(d.get("heads"), dict):
+        part = d["heads"].get(head_key)
+        if part is None:
+            c = Calibration(spacing_mm=float(default_spacing_mm or DEFAULT_SPACING_MM), head=head_key)
+            if head_key == "inline" and spacing_mm:
+                c.spacing_mm = float(spacing_mm)
+            return c
+        c = Calibration.from_json(json.dumps(part))
+    elif head_key == "inline":
+        c = Calibration.from_json(text if d else None, spacing_mm=spacing_mm, field_mm=field_mm)
+    else:
+        return Calibration(spacing_mm=float(default_spacing_mm or DEFAULT_SPACING_MM), head=head_key)
+    c.head = head_key
+    return c
+
+
+def merge_head(text: Optional[str], cal: Calibration) -> str:
+    """Device text with the calibration of cal.head replaced (other heads kept; an old flat text becomes "inline")."""
+    d: Dict[str, Any] = {}
+    if text:
+        try:
+            d = json.loads(text) or {}
+        except (ValueError, TypeError):
+            d = {}
+    if not (isinstance(d, dict) and isinstance(d.get("heads"), dict)):
+        d = {"heads": ({"inline": d} if isinstance(d, dict) and d else {})}
+    d["heads"][cal.head or "inline"] = asdict(cal)
+    return json.dumps(d)
 
 
 def spacing_from_marked_yarn(spacing_mm: float, true_m: float, measured_m: float) -> float:

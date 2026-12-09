@@ -6,9 +6,13 @@ channel spacing, better calibration, better algorithm).
 3. position of every sample: the speed per block (/speed, or estimated again if the file has none) integrated from the
    start of the run (first valid speed); the channel that sees the yarn first is at s(t), the other at s(t) - spacing,
    so both describe the same piece of yarn at the same position
-4. 0.2 mm grid: mean of all samples in a 0.2 mm bin, per channel; the two channels combined weighted by their noise
-   (1 / variance x samples in the bin) - channel A is noisier than B (test 03.12.2026: +-43 vs +-12 LSB), a plain
-   mean would be worse than B alone. Empty bins (only above ~2400 m/min) are interpolated and flagged.
+4. 0.2 mm grid: mean of all samples in a 0.2 mm bin, per channel; the two channels combined by the sensor head of the
+   file (attribute "head", heads.py; files without it = "inline"):
+     inline  (same view)  weighted by their noise (1 / variance x samples in the bin) - channel A is noisier than B
+                          (test 03.12.2026: +-43 vs +-12 LSB), a plain mean would be worse than B alone
+     cross90 (two views 90 degrees apart) plain mean (A + B) / 2 like the x and y axes of Sensoptic
+                          (dty_tdms_reader.read_dty_signal); a bin with only one channel takes that one
+   Empty bins (only above ~2400 m/min) are interpolated and flagged.
 5. exactly 100 m from 0.5 m after the start (lead); shorter runs are evaluated and flagged "short"
 6. written to /length (diameter_um, diameter_a_um, diameter_b_um, n_a, n_b + attributes) - then YarnScope reads it
    like a TDMS signal: read_profile() -> (diameter in µm, 0.2 mm)
@@ -21,6 +25,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
+from ui.yarnscope.garnsensor import heads as heads_mod
 from ui.yarnscope.garnsensor import live_speed
 from ui.yarnscope.garnsensor import protocol as p
 from ui.yarnscope.garnsensor.calibration import Calibration
@@ -30,6 +35,7 @@ LENGTH_M = 100.0
 LEAD_M = 0.5
 CHUNK = 2_000_000
 METHOD = "P1 v1: tau->diameter, position from block speed, 0.2 mm bins, noise-weighted A+B"
+METHOD_MEAN = "P1 v1: tau->diameter, position from block speed, 0.2 mm bins, (A+B)/2 (two views, head cross90)"
 
 
 def _attr(f, key, default=None):
@@ -56,6 +62,11 @@ def calibration_of(f) -> Calibration:
     return Calibration.from_json(_attr(f, "diameter_calib"), spacing_mm=spacing, field_mm=field)
 
 
+def head_of(f) -> "heads_mod.Head":
+    """Sensor head of a file (attribute "head"; old files = the first head)."""
+    return heads_mod.get(_attr(f, "head"))
+
+
 def speed_of(f, a: np.ndarray, b: np.ndarray, spacing_mm: float, fs: float) -> Dict[str, Any]:
     """Block speed from /speed, or estimated again from the raw data (files of garnsensor_test.py)."""
     if "speed" in f and "v_m_s" in f["speed"] and len(f["speed/v_m_s"]):
@@ -64,7 +75,7 @@ def speed_of(f, a: np.ndarray, b: np.ndarray, spacing_mm: float, fs: float) -> D
                 "block_s": float(g.attrs.get("block_s", live_speed.BLOCK_S)),
                 "direction": int(g.attrs.get("direction", 1) or 1),
                 "first_valid_ms": g.attrs.get("first_valid_ms"), "source": "file"}
-    est = live_speed.estimate(a, b, spacing_mm, fs)
+    est = live_speed.estimate(a, b, spacing_mm, fs, head=head_of(f))
     return {"v_m_s": np.asarray(est.v_m_s, float), "flags": np.asarray(est.flags, int), "block_s": est.block_s,
             "direction": est.direction or 1, "first_valid_ms": est.first_valid_ms, "source": "estimated"}
 
@@ -97,6 +108,7 @@ def evaluate(path, write: bool = True, calib: Optional[Calibration] = None) -> D
     with h5py.File(str(path), "r") as f:
         fs = float(_attr(f, "fs_hz", p.FS_HZ) or p.FS_HZ)
         cal = calib or calibration_of(f)
+        head = head_of(f)
         tara = {k: _attr(f, f"tara_{k}") for k in ("dark_a", "dark_b", "leer_a", "leer_b")}
         a = f["raw/kanal_a"][:]
         b = f["raw/kanal_b"][:]
@@ -146,8 +158,11 @@ def evaluate(path, write: bool = True, calib: Optional[Calibration] = None) -> D
     with np.errstate(invalid="ignore", divide="ignore"):
         da = sums["a"][sl] / ca
         db = sums["b"][sl] / cb
-        wa = ca / max(noise_um["a"], 1e-6) ** 2
-        wb = cb / max(noise_um["b"], 1e-6) ** 2
+        if head.combine == "mean":                                  # two views: (A + B) / 2
+            wa, wb = (ca > 0).astype(float), (cb > 0).astype(float)
+        else:                                                       # same view: weighted by noise
+            wa = ca / max(noise_um["a"], 1e-6) ** 2
+            wb = cb / max(noise_um["b"], 1e-6) ** 2
         comb = (np.nan_to_num(da) * wa + np.nan_to_num(db) * wb) / (wa + wb)
     filled = (ca + cb) > 0
     # how far there is data at all (a shorter run: cut where both channels end)
@@ -170,7 +185,7 @@ def evaluate(path, write: bool = True, calib: Optional[Calibration] = None) -> D
            "mean_a_um": round(float(np.nanmean(da)), 2) if have else None,
            "mean_b_um": round(float(np.nanmean(db)), 2) if have else None,
            "speed_source": sp["source"], "held_ratio": round(held, 3), "direction": lead,
-           "calibration": cal.source, "calibration_placeholder": cal.placeholder}
+           "calibration": cal.source, "calibration_placeholder": cal.placeholder, "head": head.key}
     if write and have:
         with h5py.File(str(path), "r+") as f:
             if "length" in f:
@@ -185,7 +200,8 @@ def evaluate(path, write: bool = True, calib: Optional[Calibration] = None) -> D
             g.attrs["step_mm"] = STEP_MM
             g.attrs["start_mm"] = LEAD_M * 1000.0
             g.attrs["length_m"] = length_m
-            g.attrs["method"] = METHOD
+            g.attrs["method"] = METHOD_MEAN if head.combine == "mean" else METHOD
+            g.attrs["head"] = head.key
             g.attrs["flags"] = json.dumps(flags)
             g.attrs["noise_um"] = json.dumps(out["noise_um"])
             g.attrs["calibration"] = cal.to_json()

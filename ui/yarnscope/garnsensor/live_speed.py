@@ -19,6 +19,11 @@ v x block time, an invalid block keeps the last valid speed (flag 1), a block in
 Auto stop when the length reaches stop_m (101.5 m = 100 m + 1.5 m reserve). "No yarn / no correlation" while less than
 half of the blocks of the last 2 s were valid - also before the yarn is in and while starting up.
 
+Sensor heads (heads.py, Nutzerwunsch 2026-12-09): the defaults above are the first head ("inline", both channels see
+the same view). A head with two views 90 degrees apart ("cross90") passes its own band (knot band), block length, quality
+limit and track_tol: after the start only delays within +- track_tol of the last valid one are searched, in the running
+direction only (for_head()).
+
 Fixed speed (Nutzerwunsch 2026-12-09, TDMS Inspector): fixed_m_min given -> the run starts with the first block,
 length = fixed speed x time, every block counts as valid (nothing "held"). The correlation still runs and is kept as
 v_measured_m_s (comparison on the page and in the file); its first valid sign fixes the direction (else A before B).
@@ -57,12 +62,14 @@ F_RANGE = 4                         # a peak was found but outside 30-1200 m/min
 F_JUMP = 8                          # only set by the P2 firmware: valid speed jumped > 15 % ("shaking"), a hint only
 
 
-def _band(x: np.ndarray, fs: float, v_m_min: float) -> np.ndarray:
-    """Band-pass by FFT: keeps the yarn structure (knots, wavelengths BAND_MM at v_m_min), removes slow common movement
-    of the yarn (both channels at once) and fast noise."""
+def _band(x: np.ndarray, fs: float, v_m_min: float, band_mm=BAND_MM) -> np.ndarray:
+    """Band-pass by FFT: keeps the yarn structure (knots, wavelengths band_mm at v_m_min), removes slow common movement
+    of the yarn (both channels at once) and fast noise. The lower edge is capped at 1 kHz only for the wide default band
+    (a narrower band of another head, heads.py, keeps its own edges)."""
     v_mm_s = float(v_m_min) / 60.0 * 1000.0
-    lo = min(BAND_LO_HZ[1], max(BAND_LO_HZ[0], v_mm_s / BAND_MM[0]))
-    hi = min(0.45 * fs, v_mm_s / BAND_MM[1])
+    lo = v_mm_s / band_mm[0]
+    lo = min(BAND_LO_HZ[1], max(BAND_LO_HZ[0], lo)) if tuple(band_mm) == BAND_MM else max(BAND_LO_HZ[0], lo)
+    hi = min(0.45 * fs, v_mm_s / band_mm[1])
     X = np.fft.rfft(x - x.mean())
     fr = np.fft.rfftfreq(len(x), 1.0 / fs)
     X[(fr < lo) | (fr > hi)] = 0
@@ -71,14 +78,19 @@ def _band(x: np.ndarray, fs: float, v_m_min: float) -> np.ndarray:
 
 class SpeedEstimator:
     def __init__(self, spacing_mm: float = 10.0, fs: float = p.FS_HZ, block_s: float = BLOCK_S,
-                 v_range=V_RANGE, stop_m: Optional[float] = STOP_M, fixed_m_min: Optional[float] = None):
+                 v_range=V_RANGE, stop_m: Optional[float] = STOP_M, fixed_m_min: Optional[float] = None,
+                 band_mm=BAND_MM, min_quality: float = MIN_QUALITY, track_tol: Optional[float] = None):
+        """band_mm / min_quality / track_tol: the sensor head (heads.py) - defaults = the first head (inline).
+        track_tol: after the start only delays within +- this share of the last valid one are searched."""
+        self.band_mm = (float(band_mm[0]), float(band_mm[1]))
+        self.track_tol = float(track_tol) if track_tol else None
         self.fixed_m_min = float(fixed_m_min) if fixed_m_min else None
         self.v_measured: List[float] = []                 # m/s per block from the correlation (NaN = none)
         self.spacing_mm, self.fs, self.block = float(spacing_mm), float(fs), int(round(block_s * fs))
         self.block_s = self.block / self.fs
         self.v_range = (float(v_range[0]), float(v_range[1]))
         self.stop_m = stop_m
-        self.min_quality = MIN_QUALITY
+        self.min_quality = float(min_quality)
         self.fs_c = self.fs / DECIMATE                    # rate the correlation works at
         # delay in (decimated) samples for the speed limits
         # searched 15 % beyond the limits, so a speed right at a limit is not cut at the edge of the search
@@ -123,6 +135,10 @@ class SpeedEstimator:
         return new
 
     def _search(self, a: np.ndarray, b: np.ndarray, sign: int, mm_per_sample: float) -> Dict[str, Any]:
+        if self.track_tol and self.direction and self.last_v and not self.fixed_m_min:
+            lag = self.spacing_mm / (self.last_v / 60.0 * 1000.0) * self.fs_c       # tracking (heads.py)
+            return sensor_pair.find_delay(a, b, mm_per_sample, max_lag=int(np.ceil(lag * self.track_tol)) + 1,
+                                          center=sign * lag)
         half = (self.lag_max - self.lag_min) / 2.0
         center = sign * (self.lag_min + half)
         return sensor_pair.find_delay(a, b, mm_per_sample, max_lag=int(np.ceil(half)) + 1, center=center)
@@ -134,9 +150,12 @@ class SpeedEstimator:
         k = len(a) // DECIMATE * DECIMATE
         af = a[:k].astype(np.float64).reshape(-1, DECIMATE).mean(axis=1)
         bf = b[:k].astype(np.float64).reshape(-1, DECIMATE).mean(axis=1)
-        af, bf = _band(af, self.fs_c, v_guess), _band(bf, self.fs_c, v_guess)
-        r1, r2 = self._search(af, bf, +1, mm_per_sample), self._search(af, bf, -1, mm_per_sample)
-        r = max((r1, r2), key=lambda x: x["corr"] if x["corr"] is not None else -9.0)
+        af, bf = _band(af, self.fs_c, v_guess, self.band_mm), _band(bf, self.fs_c, v_guess, self.band_mm)
+        if self.track_tol and self.direction and self.last_v and not self.fixed_m_min:
+            r = self._search(af, bf, self.direction, mm_per_sample)       # tracking: only the running direction
+        else:
+            r1, r2 = self._search(af, bf, +1, mm_per_sample), self._search(af, bf, -1, mm_per_sample)
+            r = max((r1, r2), key=lambda x: x["corr"] if x["corr"] is not None else -9.0)
         flag = 0
         v, sign = None, 0
         lag = r.get("lag")
@@ -261,6 +280,7 @@ class SpeedEstimator:
         """For HDF5 /speed (recorder.finish)."""
         return {"t_ms": self.t_ms, "v_m_s": self.v_m_s, "quality": self.quality, "flags": self.flags,
                 "block_s": self.block_s, "direction": self.direction, "spacing_mm": self.spacing_mm,
+                "band_mm": list(self.band_mm), "min_quality": self.min_quality, "track_tol": self.track_tol,
                 "first_valid_ms": self.first_valid_ms,
                 "method": "fixed speed (set by hand)" if self.fixed_m_min else "sensor_pair.find_delay per block",
                 "mode": "fixed" if self.fixed_m_min else "auto",
@@ -268,10 +288,21 @@ class SpeedEstimator:
                     "measured_mean_m_min": self.measured_m_min(True)} if self.fixed_m_min else {})}
 
 
+def for_head(head, spacing_mm: Optional[float] = None, **kw) -> SpeedEstimator:
+    """Estimator with the speed settings of a sensor head (heads.Head)."""
+    return SpeedEstimator(spacing_mm=float(spacing_mm or head.spacing_mm), block_s=head.speed_block_s,
+                          band_mm=head.speed_band_mm, min_quality=head.speed_min_quality,
+                          track_tol=head.speed_track_tol, **kw)
+
+
 def estimate(a: np.ndarray, b: np.ndarray, spacing_mm: float = 10.0, fs: float = p.FS_HZ,
-             block_s: float = BLOCK_S) -> SpeedEstimator:
+             block_s: float = BLOCK_S, head=None) -> SpeedEstimator:
     """Offline: the same estimator over a whole recording (files without /speed, re-evaluation)."""
-    est = SpeedEstimator(spacing_mm, fs, block_s, stop_m=None)
+    if head is not None:
+        est = SpeedEstimator(spacing_mm, fs, head.speed_block_s, stop_m=None, band_mm=head.speed_band_mm,
+                             min_quality=head.speed_min_quality, track_tol=head.speed_track_tol)
+    else:
+        est = SpeedEstimator(spacing_mm, fs, block_s, stop_m=None)
     step = est.block * 20
     for i in range(0, len(a), step):
         est.feed(a[i:i + step], b[i:i + step])
