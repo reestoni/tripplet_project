@@ -565,3 +565,67 @@ def test_live_with_garnsensor_p1(env, tmp_path, mode):  # noqa: F811
     assert (tmp_path / sm.MANUAL_DIR / v["files"][-1]).is_file()
     assert p1.state == "ready"                                  # the P1 can measure again
     assert all(r["v"] > ver for r in s.view(10**6, ver)["rows"])   # changed rows only
+
+
+class SameYarnDaq(sm.Daq):
+    """Box sensor (OBD on C2 = ai4) on THE SAME synthetic yarn as the simulated P1, at the P1's (wobbling) speed in real
+    time: the box follows the mock's clock, so both sensors see the same yarn at the same speed curve."""
+
+    def __init__(self, mock, yarn):
+        self.mock, self.yarn = mock, yarn
+
+    def boxes(self):
+        return [{"name": "Dev2", "product": "USB-6211", "serial": "1A6A875", "simulated": True}]
+
+    def actual_rate(self, box, channels, rate):
+        return 20e6 / (20e6 // rate)
+
+    def stream(self, box, channels, rate, on_chunk, should_stop, chunk_s=0.25):
+        actual = self.actual_rate(box, channels, rate)
+        k = int(actual * chunk_s)
+        rng = np.random.default_rng(5)
+        while not self.mock._streaming and not should_stop():
+            time.sleep(0.005)
+        t_box0 = time.monotonic()
+        t_mock0 = t_box0 - self.mock._t0              # mock time of the box's first sample
+        pos, n = -40.0, 0                               # 40 mm behind the P1 (yarn path)
+        while not should_stop():
+            t = t_mock0 + (n + np.arange(k)) / actual
+            v = np.array([self.mock._speed_at(x) for x in t[::500]]).repeat(500)[:k] / 60.0 * 1000.0   # mm/s
+            p = pos + np.concatenate([[0.0], np.cumsum(v[:-1] / actual)])
+            pos = p[-1] + v[-1] / actual
+            um = self.yarn.diameter_mm(p) * 1000.0 + rng.normal(0, 3, k)
+            on_chunk(np.array([(um - 2493.35) / -353.89 for _ in channels]), actual)
+            n += k
+            wait = t_box0 + n / actual - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+        return actual
+
+
+def test_live_box_follows_p1_speed_curve(env, tmp_path):  # noqa: F811
+    """Speed from the P1 (2026-12-11): the 1-axis box sensor reads at 200 kHz like the P1 and every sample is placed with
+    the P1 speed of ITS time - with a wobbling speed both sensors find the same knots/m and CV on the same yarn."""
+    from ui.yarnscope.garnsensor.mock_device import MockSerial, SyntheticYarn
+    from ui.yarnscope.garnsensor.session import P1Session
+    mock = MockSerial(yarn=SyntheticYarn(seed=9, knots_per_m=(90, 90)), speed_m_min=600, wobble_pct=8.0, realtime=True)
+    sm.set_daq(SameYarnDaq(mock, SyntheticYarn(seed=9, knots_per_m=(90, 90))))
+    p1 = P1Session()
+    p1.connect(serial_obj=mock, simulated=True)
+    p1.do_tara()
+    s = sl.start(box="Dev2", head_name="OBD_5_192_M", connector="C2", speed_source="p1", window_m=10, save=False,
+                 p1_session=p1)
+    assert s.rate == sl.P1_SYNC_RATE
+    full = lambda: [r for r in s.view()["rows"] if all(x is not None for x in r["sensors"])]
+    _wait(lambda: len(full()) >= 6, timeout=90)
+    sl.stop()
+    _wait(lambda: s.state in ("done", "error"))
+    rows = full()[1:]                                   # the first window holds the start of the P1
+    box = np.mean([r["sensors"][0]["fpm"] for r in rows])
+    p1v = np.mean([r["sensors"][1]["fpm"] for r in rows])
+    cvb = np.mean([r["sensors"][0]["cv"] for r in rows])
+    cvp = np.mean([r["sensors"][1]["cv"] for r in rows])
+    # ~3 % stay even at a constant speed: the knot detection on two different signals (noise, A+B of the P1)
+    assert box == pytest.approx(p1v, rel=0.06), (box, p1v)
+    assert cvb == pytest.approx(cvp, rel=0.15), (cvb, cvp)
+    assert all(r["speed"] == pytest.approx(600, rel=0.06) for r in rows)

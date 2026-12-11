@@ -47,7 +47,9 @@ a 0.2 mm diameter profile while it runs (garnsensor/live_profile.py, the same st
 windows of the same length and analysed the same way (knots/m + CV, thickness = diameter). Rows hold both sensors; a row
 is made by whichever source reaches its window first and completed by the other one (row["v"] = version, view(ver=) hands
 out the completed rows again). Speed of the NI sensor (speed_source): "fixed" (typed, as before) or "p1" - the box reads at
-a fixed rate and every BLOCK_S its samples are placed with the P1's current speed (like auto speed with two sensors). The
+a fixed rate (P1_SYNC_RATE = 200 kHz like the P1 when the box allows it, i.e. a 1-axis sensor) and every sample is placed
+with the P1 speed OF ITS TIME (per 0.1 s P1 block, both clocks on the PC's monotonic time via sample index; a box block waits
+up to P1_SPEED_WAIT_S for the P1) - both sources follow the same speed curve, a wrong speed hits both alike. The
 windows of the two sources count their own metres; after a pause both continue at the higher row number. The P1 file
 (raw data, /speed) goes next to the TDMS as <name>_p1_<YYYYmmdd_HHMMSS>.h5 (p1_folder: the API passes the local folder for the
 simulated device). P1 values are not calibrated yet (wire missing) - view()["p1"]["uncalibrated"].
@@ -84,6 +86,8 @@ BUFFER_M = BOOKMARK_RANGE[1]          # rolling buffer per sensor (float32, ~5 M
 MAX_BOOKMARKS = 20
 P1_MAX_S = 8 * 3600.0                 # safety stop of the P1 run in a live session
 P1_STEP_MM = 0.2                      # grid of the P1 profile (garnsensor/evaluation.STEP_MM)
+P1_SYNC_RATE = 200_000.0              # speed from the P1: the box sensor at the P1's own rate when the box allows it
+P1_SPEED_WAIT_S = 3.0                 # how long a box block waits for the P1 speeds of its time before it extrapolates
 
 _lock = threading.Lock()
 _current: Optional["LiveSession"] = None
@@ -164,6 +168,8 @@ class LiveSession:
             if self.speed_source == "pair" and (len(self.sensors) < 2 or not self.distance_mm):
                 raise sm.MeasureError("auto_needs_two", "auto speed needs a second sensor and the distance")
             self.rate = min(AUTO_RATE_MAX, 0.95 * sm.MAX_AGGREGATE_RATE / n_ch)
+            if self.speed_source == "p1" and n_ch * P1_SYNC_RATE <= 0.95 * sm.MAX_AGGREGATE_RATE:
+                self.rate = P1_SYNC_RATE      # 1-axis sensor: the same 200 kHz as the P1 (2026-12-11)
             self.speed = 0.0                  # = the last measured speed while running
         else:
             self.speed, _len, self.rate = sm.check_plan(speed_m_min, self.window_m, n_ch)
@@ -212,6 +218,14 @@ class LiveSession:
         self._p1_tail_pts = 0
         self.p1_file: Optional[str] = None
         self.p1_error: Optional[str] = None
+        # speed of the P1 with time stamps (monotonic s, block middle) for the box sensor in mode "p1"
+        self._p1v_lock = threading.Lock()
+        self._p1v_t: List[float] = []
+        self._p1v_v: List[float] = []
+        self._p1_t0: Optional[float] = None
+        self._p1_k = 0
+        self._ni_t0: Optional[float] = None
+        self._ni_idx = 0
 
     # ------------------------------------------------------------------------------------------- public
     def start(self) -> None:
@@ -392,6 +406,22 @@ class LiveSession:
         if self._p1_prof is None:
             self._p1_prof = LiveProfile(self.p1.tara, self.p1.calibration, self.p1.head)
         prof = self._p1_prof
+        if self._p1_t0 is None:                     # monotonic time of P1 sample 0
+            self._p1_t0 = time.monotonic() - len(a) / est.fs
+        if self._p1_k < len(est.v_m_s):             # the speed of every new 0.1 s block, with its time
+            ts, vs = [], []
+            for k in range(self._p1_k, len(est.v_m_s)):
+                v = est.v_m_s[k]
+                if est.direction and v is not None and np.isfinite(v):
+                    ts.append(self._p1_t0 + (k + 0.5) * est.block / est.fs)
+                    vs.append(float(v) * 60.0)
+            self._p1_k = len(est.v_m_s)
+            if ts:
+                with self._p1v_lock:
+                    self._p1v_t += ts
+                    self._p1v_v += vs
+                    if len(self._p1v_t) > 20000:
+                        del self._p1v_t[:10000], self._p1v_v[:10000]
         if self.paused or self._stop.is_set():
             prof.skip(est)
             self._p1_restart = True
@@ -406,6 +436,23 @@ class LiveSession:
         if self.save and not self._p1_rec_stopped and prof.meters > SAVE_LIMIT_M:
             self._p1_rec_stopped = True
             self.p1.stop_recording()
+
+    def _p1_speeds_at(self, t: np.ndarray) -> Optional[np.ndarray]:
+        """P1 speed (m/min) at the monotonic times t of box samples; waits up to P1_SPEED_WAIT_S for the P1 to reach the
+        last one (its data come over USB a little later), then holds its last value. None = the P1 has no speed yet."""
+        t_end = time.monotonic() + P1_SPEED_WAIT_S
+        while True:
+            with self._p1v_lock:
+                ts, vs = list(self._p1v_t[-2000:]), list(self._p1v_v[-2000:])
+            if ts and (ts[-1] >= t[-1] or time.monotonic() > t_end or self._stop.is_set()
+                       or self.p1.state not in ("measuring",)):
+                break
+            if not ts and (time.monotonic() > t_end or self._stop.is_set()):
+                return None
+            time.sleep(0.02)
+        if not ts or ts[0] > t[-1] + 1.0:
+            return None
+        return np.interp(t, np.asarray(ts), np.asarray(vs))
 
     def _p1_speed_now(self) -> Optional[float]:
         """Current speed of the P1 (mean of its valid blocks of the last 0.5 s) - the NI sensor's speed in mode "p1"."""
@@ -640,13 +687,17 @@ class LiveSession:
                 def on_chunk(volts: np.ndarray, actual: float) -> None:
                     nonlocal have, win
                     if self.auto_speed:              # resampling + windows + files: in the analysis thread
+                        idx = self._ni_idx           # sample index on the box clock (also counts paused chunks)
+                        if self._ni_t0 is None:
+                            self._ni_t0 = time.monotonic() - volts.shape[1] / actual
+                        self._ni_idx += volts.shape[1]
                         if self.paused:
                             return
                         if self.actual_rate is None:
                             self.actual_rate = actual
                         self.samples += volts.shape[1]
-                        self._q.put([[h.to_um(volts[s + i], i) for i in range(k)]
-                                     for (h, _c), (s, k) in zip(self.sensors, split)])
+                        self._q.put((idx, [[h.to_um(volts[s + i], i) for i in range(k)]
+                                           for (h, _c), (s, k) in zip(self.sensors, split)]))
                         return
                     if self.paused:                       # nothing recorded; the window begun is dropped
                         if have:
@@ -746,6 +797,7 @@ class LiveSession:
         out_n = 0
         block_v: List[tuple] = []                                            # (speed, corr) of the window's blocks
         last_v: Optional[float] = None
+        raw_idx = 0                         # box sample index of the first sample in raw
         while True:
             item = self._q.get()
             if item is _RESET:                          # pause: drop what is not a whole window yet
@@ -757,6 +809,9 @@ class LiveSession:
                 continue
             done = item is None
             if not done:
+                idx, item = item
+                if not have:
+                    raw_idx = idx
                 for j in range(ns):
                     raw[j].append(item[j])
                 have += len(item[0][0])
@@ -770,16 +825,20 @@ class LiveSession:
                     blk.append([x[:n] for x in cat])
                     raw[j] = [[x[n:] for x in cat]]
                 have -= n
-                if self.speed_source == "p1":           # speed of the P1 at this moment (2026-12-11)
+                b_idx, raw_idx = raw_idx, raw_idx + n
+                v_per = None                            # speed per sample (mode "p1")
+                if self.speed_source == "p1":           # the P1 speed of exactly this time (2026-12-11)
                     r = {"corr": None}
-                    v = self._p1_speed_now()
+                    t = self._ni_t0 + (b_idx + np.arange(n)) / rate
+                    v_per = self._p1_speeds_at(t)
+                    v = float(np.mean(v_per)) if v_per is not None else None
                 else:
                     r = sensor_pair.find_delay(sensor_pair.combined(blk[0]), sensor_pair.combined(blk[1]), sm.SPACING_MM,
                                                max_lag=int(sensor_pair.DEFAULT_MAX_DELAY_S * rate))
                     ok = bool(r["ok"]) and bool(r["lag"])   # either direction
                     v = sensor_pair.speed_m_min(self.distance_mm, r["lag"] / rate) if ok else None
                 if v is not None and not (sm.SPEED_RANGE[0] <= v <= sm.SPEED_RANGE[1]):
-                    v = None
+                    v, v_per = None, None
                 if v is not None:
                     last_v = v
                     self._speeds.append(v)
@@ -788,15 +847,22 @@ class LiveSession:
                 if use_v is None:                       # no speed yet: these samples cannot be placed in metres
                     continue
                 step = use_v / 60.0 / rate * 1000.0     # mm per raw sample
-                self._meters_auto += n * step / 1000.0
+                if v_per is not None:                   # position from the speed of every sample
+                    steps = v_per / 60.0 / rate * 1000.0
+                    rel = np.concatenate([[0.0], np.cumsum(steps[:-1])])
+                    adv = float(np.sum(steps))
+                else:
+                    rel = np.arange(n) * step
+                    adv = n * step
+                self._meters_auto += adv / 1000.0
                 block_v.append((v if v is not None else float("nan"),
                                 r["corr"] if r["corr"] is not None else float("nan")))
                 res = []
                 for j in range(ns):
-                    p = pos[j] + np.arange(n) * step
+                    p = pos[j] + rel
                     g = np.arange(nxt[j], p[-1] + 1e-9, sm.SPACING_MM)
                     res.append([np.interp(g, p, x) for x in blk[j]])
-                    pos[j] = p[-1] + step
+                    pos[j] = pos[j] + adv
                     if len(g):
                         nxt[j] = g[-1] + sm.SPACING_MM
                 k = min(len(res[j][0]) for j in range(ns))
