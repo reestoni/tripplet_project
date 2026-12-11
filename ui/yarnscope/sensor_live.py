@@ -66,7 +66,7 @@ import queue
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -95,47 +95,37 @@ _RESET = object()                     # queue marker: a pause began - the analys
 
 
 class _Writer:
-    """One TDMS written in segments (sensor_measure.write_tdms layout, but appended chunk by chunk)."""
+    """One TrippleT .h5 written while the run goes on (measure_file.Writer, 2026-12-11): the raw data at the box rate
+    + the speed curve; the 0.25 mm profile is built when it is closed. Before 2026-12-11 a TDMS of the 0.25 mm signal."""
 
-    def __init__(self, path: Path, label: str, n_axes: int, props: Dict[str, Any]):
-        from nptdms import GroupObject, RootObject, TdmsWriter
-        self.path, self.label, self.n_axes = Path(path), label, n_axes
-        self.part = self.path.with_name(self.path.name + ".part")
-        self._w = TdmsWriter(str(self.part))
-        self._w.__enter__()
-        self._root = RootObject(properties={"name": self.path.stem, **props})
-        self._group = GroupObject(sm.GROUP)
-        self._first = True
+    def __init__(self, path: Path, label: str, n_axes: int, rate: float, kind: str, mode: str,
+                 speed: Optional[float] = None):
+        from ui.yarnscope import measure_file as mf
+        self.path, self.label, self.n_axes, self.rate = Path(path), label, n_axes, float(rate)
+        curve = mf.SpeedCurve.constant(speed, mode) if speed else mf.SpeedCurve(mode=mode)
+        self.fixed = bool(speed)
+        self._w = mf.Writer(self.path, label, self.rate, n_axes, {}, kind, curve=curve)
         self.points = 0
 
-    def write(self, axes_um: List[np.ndarray]) -> None:
-        from nptdms import ChannelObject
-        objs = [self._root, self._group] if self._first else []
-        for i, (arr, ax) in enumerate(zip(axes_um, ("x", "y"))):
-            objs.append(ChannelObject(sm.GROUP, f"{self.label} ({ax}-Achse)", np.asarray(arr, dtype=np.float64),
-                                      properties={"NI_ArrayColumn": i} if self._first else {}))
-        self._w.write_segment(objs)
-        self._first = False
-        self.points += len(axes_um[0])
+    def write(self, axes_um: List[np.ndarray], speed: Any = None) -> None:
+        """Raw samples; speed (auto modes) = one value for the block or one per sample (m/min)."""
+        n = len(axes_um[0])
+        t0 = self.points / self.rate
+        self._w.append(axes_um)
+        if not self.fixed and speed is not None:
+            if np.ndim(speed) == 0:
+                self._w.add_speed([t0 + n / 2.0 / self.rate], [float(speed)])
+            else:
+                step = max(1, int(self.rate * 0.1))               # the speed curve every 0.1 s
+                idx = np.arange(step // 2, n, step)
+                self._w.add_speed(t0 + idx / self.rate, np.asarray(speed)[idx])
+        self.points += n
 
-    def close(self, speed: float, length_m: float, rate: float, extra: Dict[str, Any]) -> Path:
-        from nptdms import ChannelObject, RootObject
-        props = {f"TrippleT.{k}": v for k, v in extra.items() if v is not None}
-        table = [("Messung", self.label, ""), ("Geschwindigkeit W2", sm._fmt(speed), "m/min"),
-                 ("Messabstand", sm._fmt(sm.SPACING_MM), "mm"), ("Messfrequenz", sm._fmt(round(rate)), "Hz"),
-                 ("Messlänge total", sm._fmt(round(length_m, 1)), "m")]
-        objs = [RootObject(properties=props), ChannelObject(sm.GROUP, sm.EMPTY_CHANNEL, np.array([], dtype=np.float64))]
-        objs += [ChannelObject(sm.GROUP, nm, [row[i] for row in table]) for i, nm in enumerate(("Parameter", "Wert", "Einheit"))]
-        self._w.write_segment(objs)
-        self._w.__exit__(None, None, None)
-        os.replace(self.part, self.path)
-        return self.path
+    def close(self, extra: Dict[str, Any]) -> Path:
+        return self._w.finish(attrs={k: v for k, v in extra.items() if v is not None})
 
     def abort(self) -> None:
-        try:
-            self._w.__exit__(None, None, None)
-        except Exception:
-            pass
+        self._w.abort()
 
 
 class LiveSession:
@@ -614,8 +604,10 @@ class LiveSession:
         self.bookmarks.remove(self.find_bookmark(bid))
 
     def bookmark_tdms(self, b: Dict[str, Any], paths: List[Path], label: Any, **more: Any) -> None:
-        """Writes the bookmark's signals as TDMS (one file per sensor; sensor_measure.write_tdms layout). label = one
+        """Writes the bookmark's signals as TrippleT .h5 (one file per sensor; measure_file, 2026-12-11 - before: TDMS).
+        The live buffer holds the 0.25 mm signal only, so a bookmark file has the profile and no raw data. label = one
         name for all files (a trial: same name in the sub-folder) or a list, one per file."""
+        from ui.yarnscope import measure_file as mf
         labels = list(label) if isinstance(label, (list, tuple)) else [label] * len(paths)
         axes, ppm = b["_axes"], b["_ppm"]
         speed = float(b["speed"] or self.speed or 0.0)
@@ -629,8 +621,9 @@ class LiveSession:
             extra = sm._extra(self.box_info, self.actual_rate or self.rate, h, c, self.box, self.kind, self.user, self.zero,
                               Live=1, Bookmark=b["id"], BookmarkAt=b["at"], AutoSpeed=1 if self.auto_speed else None,
                               **pair, **more)
-            sm.write_tdms(p, labels[i], [np.asarray(a, dtype=np.float64) for a in axes[i]], round(speed, 1),
-                          round(length, 1), rate, extra)
+            mf.write(p, labels[i], None, rate, mf.SpeedCurve.constant(round(speed, 1), "bookmark"),
+                     {**extra, "MeasuredLengthM": round(length, 1)}, self.kind,
+                     profile=[np.asarray(a, dtype=np.float32) for a in axes[i]])
 
     # ------------------------------------------------------------------------------------------ threads
     def _open_writers(self, actual: float) -> None:
@@ -640,7 +633,9 @@ class LiveSession:
         labels = [self.name] if len(self.sensors) == 1 else [f"{self.name}_{c}" for _h, c in self.sensors]
         for (h, c), lb in zip(self.sensors, labels):
             path = sm._free_path(folder, lb, when)
-            self._writers.append(_Writer(path, lb, h.n_axes, {}))
+            mode = "fixed" if not self.auto_speed else self.speed_source
+            self._writers.append(_Writer(path, lb, h.n_axes, actual, self.kind, mode,
+                                         None if self.auto_speed else self.speed))
 
     def _close_writers(self) -> None:
         if not self._writers:
@@ -653,14 +648,6 @@ class LiveSession:
             auto = dict(AutoSpeed=1, SampleRateHz=round(self.actual_rate or self.rate, 3),
                         MeasuredSpeedMean=round(mean_v, 2))
         for i, (w, (h, c)) in enumerate(zip(self._writers, self.sensors)):
-            if self.auto_speed:              # resampled to 0.25 mm: length from the points, rate from the mean speed
-                length = w.points * sm.SPACING_MM / 1000.0
-                file_speed = round(auto["MeasuredSpeedMean"], 1)
-                file_rate = file_speed / 60.0 / (sm.SPACING_MM / 1000.0) if file_speed else (self.actual_rate or self.rate)
-            else:
-                length = w.points * sm.SPACING_MM / 1000.0 if not self.actual_rate else \
-                    w.points / self.actual_rate * self.speed / 60.0
-                file_speed, file_rate = self.speed, self.actual_rate or self.rate
             extra = sm._extra(self.box_info, self.actual_rate or self.rate, h, c, self.box, self.kind, self.user,
                               self.zero, Manual=1, Live=1, LiveWindowM=self.window_m, **auto)
             if len(self._writers) > 1:
@@ -668,7 +655,7 @@ class LiveSession:
                              PairRole="main" if i == 0 else "second", PairDistanceMm=self.distance_mm,
                              PairSpeed=(last or {}).get("speed"))
             try:
-                self.files.append(w.close(file_speed, length, file_rate, {k: v for k, v in extra.items()}).name)
+                self.files.append(w.close(extra).name)
             except Exception as e:  # noqa: BLE001
                 self.error = {"code": "save_failed", "detail": str(e)[:300], "vars": {"detail": str(e)[:300]}}
         self._writers = []
@@ -875,8 +862,8 @@ class LiveSession:
                         self.save_stopped = True
                         self._close_writers()
                     else:
-                        for w, ax in zip(self._writers, res):
-                            w.write(ax)
+                        for w, ax in zip(self._writers, blk):       # the RAW block + its speed (2026-12-11)
+                            w.write(ax, v_per if v_per is not None else use_v)
                 for j in range(ns):
                     out[j].append(res[j])
                 out_n += k
@@ -933,7 +920,7 @@ def _manual_dir(kind: str) -> Path:
 
 def _check_file(name: Any) -> str:
     n = str(name or "")
-    if not n.lower().endswith(".tdms") or "/" in n or "\\" in n or ".." in n or n != Path(n).name:
+    if not n.lower().endswith((".tdms", ".h5")) or "/" in n or "\\" in n or ".." in n or n != Path(n).name:
         raise sm.MeasureError("bad_file", f"file {n!r}", file=n)
     return n
 
@@ -955,12 +942,12 @@ def saved_runs(kind: str = "dty", limit: int = 60) -> List[Dict[str, Any]]:
         seen.update(d.get("files") or [])
         out.append({"file": f, "at": d.get("started_at"), "meters": d.get("meters"), "sensors": d.get("sensors"),
                     "window_m": d.get("window_m"), "exact": True, "n_rows": len(d.get("rows") or [])})
-    from nptdms import TdmsFile
-    tdms = sorted((p for p in folder.glob("*.tdms") if p.name not in seen), key=lambda p: p.stat().st_mtime, reverse=True)
-    for p in tdms[: limit * 2]:
+    files = sorted((p for p in list(folder.glob("*.tdms")) + list(folder.glob("*.h5")) if p.name not in seen),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in files[: limit * 2]:
         try:
-            props = TdmsFile.read_metadata(str(p)).properties
-        except Exception:  # noqa: BLE001
+            props = _file_props(p)
+        except Exception:  # noqa: BLE001 - also Garnsensor P1 files: not a live run
             continue
         if not props.get("TrippleT.Live") or props.get("TrippleT.PairRole") == "second" or props.get("TrippleT.Bookmark"):
             continue
@@ -969,6 +956,28 @@ def saved_runs(kind: str = "dty", limit: int = 60) -> List[Dict[str, Any]]:
                     "window_m": props.get("TrippleT.LiveWindowM"), "exact": False, "n_rows": None})
     out.sort(key=lambda e: str(e.get("at") or ""), reverse=True)
     return out[:limit]
+
+
+def _file_props(p: Path) -> Dict[str, Any]:
+    """Properties of a measurement file, TDMS (before 2026-12-11) or TrippleT .h5 - keys "TrippleT.<name>" for both."""
+    if str(p).lower().endswith(".h5"):
+        from ui.yarnscope import measure_file as mf
+        if not mf.is_measure_file(p):
+            raise ValueError("not a TrippleT measurement file")
+        return mf.props(p)
+    from nptdms import TdmsFile
+    return dict(TdmsFile.read_metadata(str(p)).properties)
+
+
+def _file_axes(p: Path) -> Tuple[List[np.ndarray], Dict[str, Any]]:
+    """(axes on the 0.25 mm grid, properties) of a TDMS or a TrippleT .h5."""
+    if str(p).lower().endswith(".h5"):
+        from ui.yarnscope import measure_file as mf
+        x, y, _step = mf.read_axes(p)
+        return [a for a in (x, y) if a is not None], mf.props(p)
+    from nptdms import TdmsFile
+    t = TdmsFile.read(str(p))
+    return [c[:] for g in t.groups() for c in g.channels() if "Achse" in c.name], dict(t.properties)
 
 
 def _loaded_view(d: Dict[str, Any], file: str, exact: bool) -> Dict[str, Any]:
@@ -987,7 +996,6 @@ def load_saved(file: Any, kind: str = "dty", progress=None, cancel=None) -> Dict
     """A saved live run as a dashboard view (state "loaded"): from its side file at once, else analysed again from the
     TDMS - the same windows and analysis; the side file is written afterwards."""
     import json
-    from nptdms import TdmsFile
     from ui.yarnscope import sensor_pair
     name = _check_file(file)
     folder = _manual_dir(kind)
@@ -997,17 +1005,14 @@ def load_saved(file: Any, kind: str = "dty", progress=None, cancel=None) -> Dict
         return _loaded_view(json.loads(side.read_text(encoding="utf-8")), name, True)
     if not path.is_file():
         raise sm.MeasureError("no_file", f"{name} not found", file=name)
-    main = TdmsFile.read(str(path))
-    props = main.properties
+    main_axes, props = _file_axes(path)
     files = [path]
     pair = props.get("TrippleT.PairFile")
     if pair and (folder / str(pair)).is_file():
         files.append(folder / str(pair))
     sigs, sensors, offsets = [], [], []
     for k, f in enumerate(files):
-        t = main if k == 0 else TdmsFile.read(str(f))
-        pr = t.properties
-        axes = [c[:] for g in t.groups() for c in g.channels() if "Achse" in c.name]
+        axes, pr = (main_axes, props) if k == 0 else _file_axes(f)
         sigs.append(sensor_pair.combined(axes))
         sensors.append({"head": pr.get("TrippleT.Head"), "connector": pr.get("TrippleT.Connector"), "axes": len(axes)})
         empties = [pr.get(f"TrippleT.Empty{a}_um") for a in ("X", "Y")[:len(axes)]]
@@ -1017,6 +1022,9 @@ def load_saved(file: Any, kind: str = "dty", progress=None, cancel=None) -> Dict
     n = min(len(x) for x in sigs)
     auto = bool(props.get("TrippleT.AutoSpeed"))
     rate = float(props.get("TrippleT.ActualRateHz") or 0) or None
+    if str(path).lower().endswith(".h5") and props.get("speed_m_min"):
+        rate = float(props["speed_m_min"]) / 60.0 / (sm.SPACING_MM / 1000.0)      # the profile is on 0.25 mm
+        auto = auto or props.get("speed_mode") not in (None, "fixed")
     dist = props.get("TrippleT.PairDistanceMm")
     rows: List[Dict[str, Any]] = []
     total = max(1, n // win)

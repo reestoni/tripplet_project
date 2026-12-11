@@ -178,7 +178,7 @@ class TdmsInspectorScreen(QWidget):
     # --------------------------------------------------------------- Logic
     def _on_open_file(self):
         path_str, _ = QFileDialog.getOpenFileName(
-            self, "Open TDMS file", "", "TDMS files (*.tdms);;All files (*)")
+            self, "Open TDMS file", "", "Measurement files (*.tdms *.h5);;All files (*)")
         if not path_str:
             return
         self._open_path(Path(path_str))

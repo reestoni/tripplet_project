@@ -65,7 +65,7 @@ def test_window_switch_and_auto_measure(env, qapp, fake, monkeypatch):  # noqa: 
     _run_job(dlg, qapp)                            # the measurement
     _run_job(dlg, qapp)                            # then analysed + saved (2026-11-24)
     qapp.processEvents()
-    assert [p.name.split("_")[1] for p in env.dty.glob("466_*.tdms")] == ["2"]
+    assert [p.name.split("_")[1] for p in env.dty.glob("466_*.h5")] == ["2"]
     assert analysed == [(12, "dty")] and done[0]["saved"] and done[0]["vno"] == 2 and done[0]["file"].startswith("466_2_")
     assert not dlg.isVisible()                     # the window closed itself for the next tension
     dlg.show()
@@ -122,5 +122,5 @@ def test_no_question_when_zeroed_elsewhere(env, qapp, fake, monkeypatch):  # noq
     assert dlg.auto_measure(12)
     _run_job(dlg, qapp)
     _run_job(dlg, qapp)
-    assert asked == [] and list(env.dty.glob("466_2_*.tdms"))
+    assert asked == [] and list(env.dty.glob("466_2_*.h5"))
     dlg.close()

@@ -125,32 +125,31 @@ def test_measure_writes_a_file_the_yarnscope_readers_take(env):
     res = sm.measure(series_id=466, trial_id=9001, vno=7, box="Dev2", head_name="PXL_3_121_W", connector="C1",
                      speed_m_min=762, length_m=10, kind="dty", user={"username": "soj"},
                      zero={"axes": [{"axis": "x", "mean_um": -53.3}]}, now=when)
-    assert res["file"] == "466_7_201126_1311.tdms" and res["rate"] == pytest.approx(50890.6, abs=0.1)
+    assert res["file"] == "466_7_201126_1311.h5" and res["rate"] == pytest.approx(50890.6, abs=0.1)
     path = env.dty / res["file"]
     assert path.is_file() and not list(env.dty.glob("*.part"))
     assert env.daq.calls[-1][1] == ["ai1", "ai9"]
     x, y = read_axis_channels(path)
-    assert len(x) == len(y) == res["points"]
+    # TrippleT .h5 (2026-12-11): raw data at the box rate, profile exactly on 0.25 mm (the box rounds its rate)
+    assert len(x) == len(y) == pytest.approx(res["points"] * (762 / 60 * 1000 / 50890.6) / 0.25, abs=2)
     assert x.mean() == pytest.approx(10267.73 - 1458.12 * 7.078, abs=1)      # ≈ -53 µm like the probe
     assert y.mean() == pytest.approx(10424.72 - 1480.20 * 6.690, abs=1)      # ≈ 522 µm
     assert read_step_mm_from_tdms(path) == pytest.approx(0.25)
     assert dty_service.find_tdms(466, 7) == path                              # tab / automatic analysis find it
     assert dty_service.parse_tdms_ids(path.stem) == (466, 7)
-    from nptdms import TdmsFile
-    t = TdmsFile.read(path)
-    g = t["Rohdaten"]
-    assert [c.name for c in g.channels()] == ["466_7 (x-Achse)", "466_7 (y-Achse)", " " * 10,
-                                              "Parameter", "Wert", "Einheit"]
-    assert list(g["Wert"][:]) == ["466_7", "762", "0.25", "50800", "10"]
-    assert t.properties["TrippleT.BoxSerial"] == "1A6A875" and t.properties["TrippleT.TrialID"] == 9001
-    assert t.properties["TrippleT.EmptyX_um"] == -53.3
+    from ui.yarnscope import measure_file as mf
+    pr = mf.props(path)
+    assert pr["format"] == mf.FORMAT and pr["label"] == "466_7" and pr["n_samples"] == res["points"]
+    assert pr["rate_hz"] == pytest.approx(50890.6, abs=0.1) and pr["speed_m_min"] == 762 and pr["speed_mode"] == "fixed"
+    assert pr["TrippleT.BoxSerial"] == "1A6A875" and pr["TrippleT.TrialID"] == 9001
+    assert pr["TrippleT.EmptyX_um"] == -53.3
 
 
 def test_one_axis_head_and_aty_folder(env):
     res = sm.measure(series_id=441, trial_id=1, vno=3, box="Dev2", head_name="OBD_5_192_M", connector="C2",
                      speed_m_min=512, length_m=5, kind="aty")
     x, y = read_axis_channels(env.aty / res["file"])
-    assert y is None and len(x) == res["points"]
+    assert y is None and len(x) == pytest.approx(res["points"], rel=0.01)
     assert aty_service.find_tdms(441, 3) == env.aty / res["file"]
 
 
@@ -164,7 +163,7 @@ def test_existing_file_is_never_overwritten(env):
     second = sm.measure(**kw, replace=True, now=dt.datetime(2026, 11, 20, 10, 0))
     assert second["replaced"] == first["file"]
     assert (env.dty / sm.REPLACED_DIR / first["file"]).is_file()              # moved, not deleted
-    assert sorted(p.name for p in env.dty.glob("*.tdms")) == [second["file"]]
+    assert sorted(p.name for p in env.dty.glob("*.h5")) == [second["file"]]
 
 
 def test_errors(env):
@@ -208,7 +207,7 @@ def test_dialog_measures_and_moves_on(env, qapp, monkeypatch):
               {"trial_id": 13, "vno": 3, "speed": None, "dty": None, "aty": None}]
 
     def fake_trials(sid):
-        names = {p.name for p in env.dty.glob("*.tdms")}
+        names = {p.name for p in env.dty.glob("*.h5")}
         return [{**t, "dty": t["dty"] or next((n for n in names if n.startswith(f"466_{t['vno']}_")), None)}
                 for t in trials]
     monkeypatch.setattr(smd.sm, "trials_for", fake_trials)
@@ -226,7 +225,7 @@ def test_dialog_measures_and_moves_on(env, qapp, monkeypatch):
     dlg._on_measure(False)
     _run_job(dlg, qapp)
     assert "Saved" in dlg.lbl_result.text() and dlg.measured == 1
-    assert [p.name.split("_")[1] for p in env.dty.glob("*.tdms")] == ["2"]
+    assert [p.name.split("_")[1] for p in env.dty.glob("*.h5")] == ["2"]
     assert dlg.cb_trial.currentData()["vno"] == 3             # moved on to the next trial
     assert dlg.btn_measure.text() == "2. Measure V003"
     dlg.close()
@@ -247,7 +246,7 @@ def test_dialog_free_mode_for_the_inspector(env, qapp):
     _run_job(dlg, qapp)
     dlg._on_measure(False)
     _run_job(dlg, qapp)
-    files = list((env.dty / sm.MANUAL_DIR).glob("99999_34_*.tdms"))
+    files = list((env.dty / sm.MANUAL_DIR).glob("99999_34_*.h5"))
     assert len(files) == 1 and opened == [str(files[0])]
     assert dlg.ed_name.text() == "99999_35" and dlg.btn_measure.text() == "2. Measure 99999_35"
     dlg.close()
@@ -313,15 +312,15 @@ def test_free_measurement_goes_to_manual_folder(env):
     when = dt.datetime(2026, 11, 23, 9, 5)
     kw = dict(box="Dev2", head_name="PXL_3_121_W", connector="C1", speed_m_min=764, length_m=4, now=when)
     res = sm.measure_free(name="466_5", **kw)
-    path = env.dty / sm.MANUAL_DIR / "466_5_231126_0905.tdms"
+    path = env.dty / sm.MANUAL_DIR / "466_5_231126_0905.h5"
     assert res["path"] == str(path) and path.is_file() and res["next_name"] == "466_6"
     assert dty_service.find_tdms(466, 5) is None              # never seen by the tab / the automatic analysis
-    assert not list(env.dty.glob("*.tdms"))
-    from nptdms import TdmsFile
-    t = TdmsFile.read(path)
-    assert list(t["Rohdaten"]["Wert"][:])[:2] == ["466_5", "764"] and t.properties["TrippleT.Manual"] == 1
+    assert not list(env.dty.glob("*.h5"))
+    from ui.yarnscope import measure_file as mf
+    pr = mf.props(path)
+    assert pr["label"] == "466_5" and pr["speed_m_min"] == 764 and pr["TrippleT.Manual"] == 1
     again = sm.measure_free(name="466_5", **kw)                # same name + minute -> seconds added, not overwritten
-    assert again["file"] != res["file"] and len(list((env.dty / sm.MANUAL_DIR).glob("*.tdms"))) == 2
+    assert again["file"] != res["file"] and len(list((env.dty / sm.MANUAL_DIR).glob("*.h5"))) == 2
     for bad in ("", "a/b", r"..\x"):
         with pytest.raises(sm.MeasureError) as e:
             sm.measure_free(name=bad, **kw)
@@ -353,7 +352,7 @@ def test_two_sensors_at_once(env):
                      second={"head_name": "OBD_5_192_M", "connector": "C2"}, distance_mm=distance,
                      speed_m_min=764, length_m=30, now=dt.datetime(2026, 11, 23, 10, 0))
     assert daq.calls[-1][1] == ["ai1", "ai9", "ai4"]                 # one task for all channels
-    assert res["file"] == "466_8_231126_1000.tdms" and (env.dty / res["file"]).is_file()
+    assert res["file"] == "466_8_231126_1000.h5" and (env.dty / res["file"]).is_file()
     second = env.dty / "_C2" / res["second"]["file"]
     assert second.is_file() and dty_service.find_tdms(466, 8) == env.dty / res["file"]   # the trial's file stays the main one
     x2, y2 = read_axis_channels(second)
@@ -361,15 +360,15 @@ def test_two_sensors_at_once(env):
     p = res["pair"]
     assert p["reliable"] and abs(p["lag_samples"] - YarnDaq.LAG) < 0.5
     assert p["speed"] == pytest.approx(764, rel=0.003) and p["knots"]["pct_a"] > 90
-    from nptdms import TdmsFile
-    props = TdmsFile.read(second).properties
+    from ui.yarnscope import measure_file as mf
+    props = mf.props(second)
     assert props["TrippleT.PairFile"] == res["file"] and props["TrippleT.PairRole"] == "second"
     assert props["TrippleT.PairSpeed"] == p["speed"]
     # free measurement: both into _manual with the connector in the name
     free = sm.measure_free(name="99999_40", box="Dev2", head_name="PXL_3_121_W", connector="C1",
                            second={"head_name": "OBD_5_192_M", "connector": "C2"}, speed_m_min=764, length_m=10,
                            now=dt.datetime(2026, 11, 23, 10, 5))
-    assert free["file"] == "99999_40_C1_231126_1005.tdms" and free["second"]["file"] == "99999_40_C2_231126_1005.tdms"
+    assert free["file"] == "99999_40_C1_231126_1005.h5" and free["second"]["file"] == "99999_40_C2_231126_1005.h5"
     assert free["next_name"] == "99999_41" and "speed" not in free["pair"]          # no distance -> no speed
     assert free["pair"]["distance_from_speed_mm"] == pytest.approx(distance, abs=0.5)
     with pytest.raises(sm.MeasureError) as e:

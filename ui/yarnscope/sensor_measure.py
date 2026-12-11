@@ -435,7 +435,7 @@ def _fmt(v: float) -> str:
 
 def file_name(series_id: int, vno: int, when: Optional[_dt.datetime] = None) -> str:
     when = when or _dt.datetime.now()
-    return f"{int(series_id)}_{int(vno)}_{when:%d%m%y_%H%M}.tdms"
+    return f"{int(series_id)}_{int(vno)}_{when:%d%m%y_%H%M}{FILE_SUFFIX}"
 
 
 def tdms_folder(kind: str) -> Path:
@@ -464,7 +464,22 @@ def move_replaced(old: Optional[Path]) -> Optional[Path]:
     return moved
 
 
-# --------------------------------------------------------------------------------------------------------- TDMS
+# --------------------------------------------------------------------------------------------------------- files
+# From 2026-12-11 (Nutzerentscheid) every new measurement is a TrippleT .h5 (measure_file.py: raw data at the fixed
+# rate + speed curve + 0.25 mm profile, the profile can be computed again later). TDMS files are still read everywhere;
+# write_tdms stays for old callers / tests only.
+FILE_SUFFIX = ".h5"
+
+
+def write_file(path: Path, label: str, axes_um: Sequence[np.ndarray], speed_m_min: float, length_m: float,
+               rate_hz: float, extra: Optional[Dict[str, Any]] = None, kind: str = "dty") -> Path:
+    """The measurement at the fixed rate rate_hz with a constant speed -> TrippleT .h5 (measure_file.write)."""
+    from ui.yarnscope import measure_file as mf
+    attrs = {k: v for k, v in (extra or {}).items() if v is not None}
+    attrs.update(MeasuredLengthM=length_m, NominalSpeed=speed_m_min)
+    return mf.write(path, label, axes_um, rate_hz, mf.SpeedCurve.constant(speed_m_min), attrs, kind)
+
+
 def write_tdms(path: Path, label: str, axes_um: Sequence[np.ndarray], speed_m_min: float, length_m: float,
                rate_hz: float, extra: Optional[Dict[str, Any]] = None) -> Path:
     """TDMS in Sensoft's layout (see module doc). Written to <path>.part first, then renamed - the automatic
@@ -699,8 +714,8 @@ def _pair(axes, actual: float, v: float, distance_mm: Any) -> Optional[Dict[str,
 
 
 def _free_path(folder: Path, label: str, when: _dt.datetime) -> Path:
-    path = folder / f"{label}_{when:%d%m%y_%H%M}.tdms"
-    return path if not path.exists() else folder / f"{label}_{when:%d%m%y_%H%M%S}.tdms"
+    path = folder / f"{label}_{when:%d%m%y_%H%M}{FILE_SUFFIX}"
+    return path if not path.exists() else folder / f"{label}_{when:%d%m%y_%H%M%S}{FILE_SUFFIX}"
 
 
 def measure(*, series_id: int, trial_id: int, vno: int, box: str, head_name: str, connector: str,
@@ -738,8 +753,8 @@ def measure(*, series_id: int, trial_id: int, vno: int, box: str, head_name: str
         paths.append(_free_path(sub, label, when))
     pair_props = _pair_props(sensors, paths, distance_mm, pair)
     for i, ((h, c), p) in enumerate(zip(sensors, paths)):
-        write_tdms(p, label, axes[i], v, length, rate,
-                   _extra(b, actual, h, c, box, kind, user, zero, **trial, **pair_props[i]))
+        write_file(p, label, axes[i], v, length, actual,
+                   _extra(b, actual, h, c, box, kind, user, zero, **trial, **pair_props[i]), kind)
     res = _result(path, n, actual, v, length, axes[0], kind, replaced=moved.name if moved else None)
     return _with_second(res, sensors, paths, axes, pair)
 
@@ -813,8 +828,8 @@ def measure_free(*, name: Any, box: str, head_name: str, connector: str, speed_m
     pair = _pair(axes, actual, v, distance_mm)
     pair_props = _pair_props(sensors, paths, distance_mm, pair)
     for i, ((h, c), p) in enumerate(zip(sensors, paths)):
-        write_tdms(p, labels[i], axes[i], v, length, rate, _extra(b, actual, h, c, box, kind, user, zero, Manual=1,
-                                                                  **pair_props[i]))
+        write_file(p, labels[i], axes[i], v, length, actual, _extra(b, actual, h, c, box, kind, user, zero, Manual=1,
+                                                                    **pair_props[i]), kind)
     res = _result(paths[0], n, actual, v, length, axes[0], kind, name=label, next_name=next_name(label))
     return _with_second(res, sensors, paths, axes, pair)
 
@@ -834,7 +849,7 @@ def trials_for(series_id: int) -> List[Dict[str, Any]]:
         try:
             with os.scandir(tdms_folder(k)) as it:
                 # DTY: also the HDF5 files of the Garnsensor P1 (2026-12-03)
-                exts = (".tdms", ".h5") if k == "dty" else (".tdms",)
+                exts = (".tdms", ".h5")
                 names[k] = sorted(e.name for e in it if e.name.lower().endswith(exts) and e.name.startswith(prefix))
         except OSError:
             names[k] = []

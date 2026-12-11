@@ -290,7 +290,7 @@ class TDMSFolderScanner:
         tdms_map: Dict[Tuple[int, int], Path] = {}
         if base.exists():
             for f in base.iterdir():
-                if f.suffix.lower() == ".tdms":
+                if f.suffix.lower() in (".tdms", ".h5"):      # .h5 = TrippleT measurement (2026-12-11) / P1
                     ids = TDMSFolderScanner._parse_ids(f.stem)
                     if ids:
                         tdms_map[ids] = f

@@ -87,8 +87,19 @@ def _try_parse_mm(value, unit_hint: str | None = None):
 P1_SUFFIX = ".h5"
 
 
+def _is_ni(path) -> bool:
+    """TrippleT measurement file (.h5, from 2026-12-11, ui/yarnscope/measure_file.py): raw + speed + 0.25 mm profile."""
+    from ui.yarnscope import measure_file
+    return measure_file.is_measure_file(path)
+
+
 def _is_p1(path) -> bool:
-    return str(path).lower().endswith(P1_SUFFIX)
+    return str(path).lower().endswith(P1_SUFFIX) and not _is_ni(path)
+
+
+def _ni_axes(path):
+    from ui.yarnscope import measure_file
+    return measure_file.read_axes(path)
 
 
 def _p1_profile(path):
@@ -110,6 +121,8 @@ def read_first_numeric_channel(path: Path):
         numpy-Array (float64) mit den Messwerten, oder None wenn kein
         numerischer Kanal gefunden wurde oder die Datei nicht lesbar ist.
     """
+    if _is_ni(path):
+        return _ni_axes(path)[0]
     if _is_p1(path):
         return _p1_profile(path)[0]
     tdms = TdmsFile.read(str(path))
@@ -141,6 +154,8 @@ def read_step_mm_from_tdms(path: Path) -> float | None:
     Returns:
         Schrittweite in mm als float, oder None wenn nicht ermittelbar.
     """
+    if _is_ni(path):
+        return _ni_axes(path)[2]
     if _is_p1(path):
         return _p1_profile(path)[1]
     try:
@@ -307,6 +322,9 @@ def read_axis_channels(path: Path):
     conventions (see read_dty_signal()/read_aty_signal()), so scaling is
     each domain's own responsibility, not this shared low-level reader's.
     """
+    if _is_ni(path):
+        x, y, _step = _ni_axes(path)
+        return x, y
     if _is_p1(path):
         return _p1_profile(path)[0], None
     tdms = TdmsFile.read(str(path))

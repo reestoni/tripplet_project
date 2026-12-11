@@ -84,7 +84,7 @@ def test_trial_from_bookmark_without_and_with_tdms(env, fake_db):  # noqa: F811
                           session=s, bookmark_id=b["id"])
     assert r["vno"] == 3 and r["file"] is None
     assert fake_db[-1] == (466, [(102, {"trial:JetID": 5, "trial:AirPressure": "3.45", "trial:Shaft2x_OF": "4.5"})])
-    assert not list(env.dty.glob("*.tdms"))
+    assert not list(env.dty.glob("*.h5"))
     assert s.find_bookmark(b["id"])["trial"] == {"series_id": 466, "vno": 3, "trial_id": 555}
     for vals, code in (({"trial:JetID": "77"}, "invalid"), ({"trial:AirPressure": "abc"}, "invalid"),
                        ({"trial:Comment": "x"}, "bad_field"), ({"nope": 1}, "bad_field")):
@@ -99,13 +99,13 @@ def test_trial_from_bookmark_without_and_with_tdms(env, fake_db):  # noqa: F811
     old.write_bytes(b"old")
     when = dt.datetime(2026, 11, 24, 10, 5)
     r = live_trial.create(466, 102, {"trial:SpeedShaft2": "800"}, session=s, bookmark_id=b["id"], save_tdms=True, now=when)
-    assert r["file"] == "466_3_241126_1005.tdms" and r["replaced"] == old.name and r["tdms_error"] is None
+    assert r["file"] == "466_3_241126_1005.h5" and r["replaced"] == old.name and r["tdms_error"] is None
     assert (env.dty / sm.REPLACED_DIR / old.name).exists() and dty_service.find_tdms(466, 3).name == r["file"]
     x, y = read_axis_channels(env.dty / r["file"])
     assert len(x) == pytest.approx(100 * s._pts_per_m(), rel=0.01) and y is not None
     assert read_step_mm_from_tdms(env.dty / r["file"]) == pytest.approx(0.25, rel=0.01)
-    from nptdms import TdmsFile
-    p = TdmsFile.read(env.dty / r["file"]).properties
+    from ui.yarnscope import measure_file as mf
+    p = mf.props(env.dty / r["file"])
     assert p["TrippleT.TrialID"] == 555 and p["TrippleT.Live"] == 1 and p["TrippleT.Bookmark"] == b["id"]
     with pytest.raises(sm.MeasureError) as e:          # a file needs a bookmark
         live_trial.create(466, 102, {}, session=s, save_tdms=True)
@@ -117,7 +117,7 @@ def test_bookmark_only_as_file(env):  # noqa: F811
     b = s.bookmark(length_m=50)
     sl.stop()
     r = live_trial.save_file(s, b["id"], "99999_80", now=dt.datetime(2026, 11, 24, 9, 0))
-    assert r["file"] == "99999_80_241126_0900.tdms" and (env.dty / sm.MANUAL_DIR / r["file"]).exists()
+    assert r["file"] == "99999_80_241126_0900.h5" and (env.dty / sm.MANUAL_DIR / r["file"]).exists()
     assert dty_service.find_tdms(99999, 80) is None
     with pytest.raises(sm.MeasureError) as e:
         live_trial.save_file(s, b["id"], "a/b")
@@ -228,7 +228,7 @@ def test_create_many_with_own_bookmarks(env, fake_db, monkeypatch):  # noqa: F81
         {"values": {"trial:AirPressure": "4.0"}}], session=s, now=when)
     assert [r["vno"] for r in out] == [3, 4, 5] and [r["bookmark_id"] for r in out] == [b1["id"], b2["id"], None]
     assert made[-1] == [(102, {"trial:AirPressure": "3.2"}), (102, {"trial:AirPressure": "3.6"}), (102, {"trial:AirPressure": "4"})]
-    assert [r["file"] for r in out] == ["466_3_241126_1100.tdms", "466_4_241126_1100.tdms", None]
+    assert [r["file"] for r in out] == ["466_3_241126_1100.h5", "466_4_241126_1100.h5", None]
     x3, _ = read_axis_channels(env.dty / out[0]["file"])
     x4, _ = read_axis_channels(env.dty / out[1]["file"])
     assert len(x4) > len(x3)                                         # 30 m vs 20 m: each trial got its own bookmark

@@ -76,17 +76,17 @@ def test_live_two_sensors_rows_speed_and_files(env):  # noqa: F811
     assert 100 < r["sensors"][0]["fpm"] < 300 and r["sensors"][0]["cv"] > 0
     assert r["corr"] > 0.8 and r["speed"] == pytest.approx(764, rel=0.005)
     assert r["distance_from_speed_mm"] == pytest.approx(dist, abs=0.5)
-    # files: written piece by piece, readable like any TDMS, both sensors, nothing left as .part
+    # files (TrippleT .h5 since 2026-12-11): raw data written piece by piece, profile at the end, both sensors, no .part
     manual = env.dty / sm.MANUAL_DIR
-    assert sorted(f.name.split("_")[2] for f in manual.glob("*.tdms")) == ["C1", "C2"] and not list(manual.glob("*.part"))
-    f1 = next(manual.glob("99999_70_C1_*.tdms"))
+    assert sorted(f.name.split("_")[2] for f in manual.glob("*.h5")) == ["C1", "C2"] and not list(manual.glob("*.part"))
+    f1 = next(manual.glob("99999_70_C1_*.h5"))
     x, y = read_axis_channels(f1)
-    assert y is not None and len(x) == s.samples and read_step_mm_from_tdms(f1) == pytest.approx(0.25)
+    assert y is not None and len(x) == pytest.approx(s.samples, rel=0.01) and read_step_mm_from_tdms(f1) == pytest.approx(0.25)
     assert dty_service.find_tdms(99999, 70) is None             # never a trial's file
-    from nptdms import TdmsFile
-    t = TdmsFile.read(f1)
-    assert t.properties["TrippleT.Live"] == 1 and t.properties["TrippleT.PairFile"].startswith("99999_70_C2_")
-    assert v["files"] == [f1.name, t.properties["TrippleT.PairFile"]]
+    from ui.yarnscope import measure_file as mf
+    pr = mf.props(f1)
+    assert pr["TrippleT.Live"] == 1 and pr["TrippleT.PairFile"].startswith("99999_70_C2_") and pr["n_samples"] == s.samples
+    assert v["files"] == [f1.name, pr["TrippleT.PairFile"]]
 
 
 def test_live_one_sensor_without_saving(env):  # noqa: F811
@@ -96,7 +96,7 @@ def test_live_one_sensor_without_saving(env):  # noqa: F811
     sl.stop()
     r = s.view()["rows"][0]
     assert len(r["sensors"]) == 1 and "speed" not in r and r["sensors"][0]["fpm"] > 100
-    assert not list((env.dty / sm.MANUAL_DIR).glob("*.tdms")) if (env.dty / sm.MANUAL_DIR).exists() else True
+    assert not list((env.dty / sm.MANUAL_DIR).glob("*.h5")) if (env.dty / sm.MANUAL_DIR).exists() else True
 
 
 def test_live_errors(env):  # noqa: F811
@@ -209,10 +209,12 @@ def test_live_auto_speed_measures_the_speed_itself(env):  # noqa: F811
     truth = analyze_series(daq.base[:int(30_000 / 0.25)], 0.25, 3)["knots_per_m"]
     fpm = v["rows"][0]["sensors"][0]["fpm"]
     assert fpm == pytest.approx(truth, rel=0.03)                         # resampled to 0.25 mm: same knots/m
-    f1 = next((env.dty / sm.MANUAL_DIR).glob("99999_auto_C1_*.tdms"))
-    from nptdms import TdmsFile
-    t = TdmsFile.read(f1)
-    assert t.properties["TrippleT.AutoSpeed"] == 1 and 690 < t.properties["TrippleT.MeasuredSpeedMean"] < 770
+    f1 = next((env.dty / sm.MANUAL_DIR).glob("99999_auto_C1_*.h5"))
+    from ui.yarnscope import measure_file as mf
+    pr = mf.props(f1)
+    assert pr["TrippleT.AutoSpeed"] == 1 and 690 < pr["TrippleT.MeasuredSpeedMean"] < 770
+    assert pr["speed_mode"] == "pair" and pr["rate_hz"] == pytest.approx(s.actual_rate)      # raw at the fixed rate
+    assert len(mf.read_speed(f1).t) >= 5                                  # the measured speed curve is in the file
     assert read_step_mm_from_tdms(f1) == pytest.approx(0.25, abs=0.003)
     x, _y = read_axis_channels(f1)
     assert len(x) * 0.25 / 1000 == pytest.approx(s.meters(), rel=0.02)  # metres in the file = metres measured
@@ -313,9 +315,9 @@ def test_live_empty_value(env):  # noqa: F811
     d = s.rows[0]["sensors"][0]
     assert d["d_um"] is not None and d["d_knot"] < d["d_bulk"]          # thickness with the empty value
     sl.stop()
-    from nptdms import TdmsFile
-    f = next((env.dty / sm.MANUAL_DIR).glob("99999_zero_*.tdms"))
-    assert TdmsFile.read(f).properties["TrippleT.EmptyX_um"] == z["axes"][0]["mean_um"]
+    from ui.yarnscope import measure_file as mf
+    f = next((env.dty / sm.MANUAL_DIR).glob("99999_zero_*.h5"))
+    assert mf.props(f)["TrippleT.EmptyX_um"] == z["axes"][0]["mean_um"]
     w.close()
 
 
@@ -561,7 +563,7 @@ def test_live_with_garnsensor_p1(env, tmp_path, mode):  # noqa: F811
     _wait(lambda: s.state in ("done", "error"))
     v = s.view()
     assert v["state"] == "done", v["error"]
-    assert any(f.endswith(".tdms") for f in v["files"]) and v["files"][-1].endswith(".h5")
+    assert len(v["files"]) == 2 and all(f.endswith(".h5") for f in v["files"]) and "_p1_" in v["files"][-1]
     assert (tmp_path / sm.MANUAL_DIR / v["files"][-1]).is_file()
     assert p1.state == "ready"                                  # the P1 can measure again
     assert all(r["v"] > ver for r in s.view(10**6, ver)["rows"])   # changed rows only

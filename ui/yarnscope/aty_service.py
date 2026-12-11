@@ -57,6 +57,10 @@ def tdms_base() -> Path:
     return Path(os.environ.get(ENV_TDMS_DIR) or DEFAULT_TDMS_DIR)
 
 
+# TDMS (Sensoft, TrippleT before 2026-12-11) and the TrippleT measurement files (.h5, measure_file.py) since then
+SIGNAL_SUFFIXES = (".tdms", ".h5")
+
+
 def series_has_tdms(series_id: int, base=None) -> bool:
     """True if the folder holds a ``{series_id}_*.tdms`` - the tab "YarnScope ATY" is shown then."""
     base = Path(base) if base is not None else tdms_base()
@@ -65,7 +69,7 @@ def series_has_tdms(series_id: int, base=None) -> bool:
     prefix = f"{series_id}_"
     try:
         for f in base.iterdir():
-            if f.suffix.lower() == ".tdms" and f.stem.startswith(prefix):
+            if f.suffix.lower() in SIGNAL_SUFFIXES and f.stem.startswith(prefix):
                 return True
     except Exception:
         pass
@@ -80,7 +84,7 @@ def find_tdms(series_id: int, versuch_no: int, base=None):
     prefix = f"{series_id}_{versuch_no}_"
     try:
         for f in base.iterdir():
-            if f.suffix.lower() == ".tdms" and f.stem.startswith(prefix):
+            if f.suffix.lower() in SIGNAL_SUFFIXES and f.stem.startswith(prefix):
                 return f
     except Exception:
         pass

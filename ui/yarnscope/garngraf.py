@@ -385,7 +385,7 @@ TOTAL_LEN_MM = NUM_TURNS * SEGMENT_LEN_MM                # 2000 mm
 NEEDED_POINTS = NUM_TURNS * POINTS_PER_SEGMENT           # 8000
 
 DEFAULT_GAP_FACTOR = 2.0
-SUPPORTED_EXTS = {".tdms"}
+SUPPORTED_EXTS = {".tdms", ".h5"}
 TESTDATA_DIR = (Path(__file__).resolve().parent / "testdata").resolve()
 
 # Farben
@@ -492,6 +492,9 @@ CLASS_THRESHOLDS = {
 
 
 def _read_first_numeric_tdms_channel(path: Path) -> np.ndarray | None:
+    if str(path).lower().endswith(".h5"):            # TrippleT measurement / Garnsensor P1 (shared reader)
+        from ui.yarnscope.dty_tdms_reader import read_dty_signal
+        return read_dty_signal(path)
     tdms = TdmsFile.read(str(path))
     for grp in tdms.groups():
         for ch in grp.channels():
@@ -554,6 +557,9 @@ def _read_messabstand_mm_from_tdms(path: Path) -> float | None:
     2) **Neu:** Erkennt Tabellen-Channels 'Parameter' / 'Wert' / 'Einheit' und liest dort die Zeile 'Messabstand' aus.
     3) Fallback: versucht Berechnung aus Geschwindigkeit (m/min) und Messfrequenz (Hz), falls beides vorhanden.
     """
+    if str(path).lower().endswith(".h5"):
+        from ui.yarnscope.dty_tdms_reader import read_step_mm_from_tdms
+        return read_step_mm_from_tdms(path)
     try:
         tdms = TdmsFile.read(str(path))
     except Exception:
@@ -2523,7 +2529,7 @@ class GarnPanel(QtWidgets.QGroupBox):
             if folder_path and os.path.isdir(folder_path):
 
                 files = sorted([f for f in os.listdir(
-                    folder_path) if f.lower().endswith('.tdms')])
+                    folder_path) if f.lower().endswith(('.tdms', '.h5'))])
 
                 for fname in files:
 
