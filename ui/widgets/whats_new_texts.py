@@ -35,6 +35,10 @@ RELEASES = [
         "texts": {
             # ═══════════════════════════════ EN ═══════════════════════════════
             "en": [
+                ('h', 'Quick Scan'),
+                ('feature', 'Quick Scan: the right ply', 'A trial with several plies is found when <b>any</b> ply matches a yarn filter (e.g. titer 167 in air covering: elastane core 33 dtex + effect yarn 167 dtex). The hit list used to show the yarn of ply 1 (33 dtex), so the hit looked wrong. It now shows the ply that matches the yarn filters.', 'Requirement Hub → <b>Quick Scan</b>', None),
+                ('h', 'Jet Advisor'),
+                ('feature', 'Faster start', 'Jet Advisor and Process Playground load all DTY trials when they are opened for the first time. This now takes about a fifth of the time (same data).', 'Tools → <b>Jet Advisor</b> / <b>Process Playground</b>', None),
                 ('h', 'Knowledge Base'),
                 ('feature', 'Tutorial: Show Experiment', 'New in the Knowledge Base, in its own section <b>Working with TrippleT</b>: a hands-on tutorial for Show Experiment. Six short scenes on a re-drawn screen - click any part for an explanation: header, tabs, colours (reference, red/orange, notes, retest), entering and saving values as a practice (nothing is saved), right-click menus and tools. With a quiz at the end. The help window of Show Experiment (F1 / <b>?</b>) has a button <b>▶ Watch tutorial</b>. Web version only.', 'Knowledge Base → Working with TrippleT → Experiments → <b>Show Experiment</b>', None),
                 ('feature', 'Tutorial: First steps', 'Also new under <b>Working with TrippleT</b> → Basics: where to find what - the sidebar, the quick search (Ctrl+F), help (F1), the bell, your settings with a live preview of the five looks, and how TrippleT works on tablet and phone. Web version only.', 'Knowledge Base → Working with TrippleT → Basics → <b>First steps</b>', None),
@@ -327,6 +331,10 @@ RELEASES = [
             ],
             # ═══════════════════════════════ DE ═══════════════════════════════
             "de": [
+                ('h', 'Quick Scan'),
+                ('feature', 'Quick Scan: die richtige Lage', 'Ein Versuch mit mehreren Lagen wird gefunden, wenn <b>eine</b> Lage zu einem Garn-Filter passt (z. B. Titer 167 bei Air Covering: Elastan-Seele 33 dtex + Effektgarn 167 dtex). Die Trefferliste zeigte bisher das Garn der Lage 1 (33 dtex), der Treffer sah also falsch aus. Jetzt zeigt sie die Lage, die zu den Garn-Filtern passt.', 'Requirement Hub → <b>Quick Scan</b>', None),
+                ('h', 'Jet Advisor'),
+                ('feature', 'Schneller Start', 'Jet Advisor und Process Playground laden beim ersten Öffnen alle DTY-Versuche. Das dauert jetzt etwa ein Fünftel so lange (gleiche Daten).', 'Tools → <b>Jet Advisor</b> / <b>Process Playground</b>', None),
                 ('h', 'Knowledge Base'),
                 ('feature', 'Tutorial: Show Experiment', 'Neu in der Knowledge Base im neuen Bereich <b>Arbeiten mit TrippleT</b>: ein Tutorial zum Mitmachen für Show Experiment. Sechs kurze Szenen auf einer nachgebauten Ansicht - jede Stelle anklicken für eine Erklärung: Kopf, Reiter, Farben (Referenz, rot/orange, Notizen, Retest), Werte eintragen und speichern als Übung (nichts wird gespeichert), Rechtsklick-Menüs und Werkzeuge. Am Schluss ein Quiz. Das Hilfefenster von Show Experiment (F1 / <b>?</b>) hat einen Knopf <b>▶ Tutorial ansehen</b>. Nur in der Web-Version.', 'Knowledge Base → Arbeiten mit TrippleT → Experimente → <b>Show Experiment</b>', None),
                 ('feature', 'Tutorial: Erste Schritte', 'Ebenfalls neu unter <b>Arbeiten mit TrippleT</b> → Grundlagen: wo du was findest - Seitenleiste, Schnellsuche (Strg+F), Hilfe (F1), Glocke, deine Einstellungen mit Vorschau der fünf Darstellungen und wie TrippleT auf Tablet und Handy funktioniert. Nur in der Web-Version.', 'Knowledge Base → Arbeiten mit TrippleT → Grundlagen → <b>Erste Schritte</b>', None),
@@ -631,6 +639,10 @@ RELEASES = [
             ],
             # ═══════════════════════════════ ES ═══════════════════════════════
             "es": [
+                ('h', 'Quick Scan'),
+                ('feature', 'Quick Scan: la capa correcta', 'Un ensayo con varias capas se encuentra cuando <b>una</b> capa cumple un filtro de hilo (p. ej. título 167 en air covering: alma de elastano 33 dtex + hilo de efecto 167 dtex). La lista de resultados mostraba el hilo de la capa 1 (33 dtex), así que el resultado parecía erróneo. Ahora muestra la capa que cumple los filtros de hilo.', 'Requirement Hub → <b>Quick Scan</b>', None),
+                ('h', 'Jet Advisor'),
+                ('feature', 'Inicio más rápido', 'Jet Advisor y Process Playground cargan todos los ensayos DTY al abrirlos por primera vez. Ahora tarda aproximadamente una quinta parte (mismos datos).', 'Tools → <b>Jet Advisor</b> / <b>Process Playground</b>', None),
                 ('h', 'Knowledge Base'),
                 ('feature', 'Tutorial: Show Experiment', 'Nuevo en la Knowledge Base, en una sección propia <b>Trabajar con TrippleT</b>: un tutorial práctico de Show Experiment. Seis escenas cortas sobre una pantalla redibujada - haz clic en cualquier parte para ver la explicación: cabecera, pestañas, colores (referencia, rojo/naranja, notas, repetición), introducir y guardar valores como práctica (no se guarda nada), menús de clic derecho y herramientas. Al final, un quiz. La ventana de ayuda de Show Experiment (F1 / <b>?</b>) tiene un botón <b>▶ Ver tutorial</b>. Solo en la versión web.', 'Knowledge Base → Trabajar con TrippleT → Experimentos → <b>Show Experiment</b>', None),
                 ('feature', 'Tutorial: Primeros pasos', 'También nuevo en <b>Trabajar con TrippleT</b> → Conceptos básicos: dónde encontrar qué - la barra lateral, la búsqueda rápida (Ctrl+F), la ayuda (F1), la campana, tus ajustes con vista previa de los cinco aspectos y cómo funciona TrippleT en tableta y móvil. Solo en la versión web.', 'Knowledge Base → Trabajar con TrippleT → Conceptos básicos → <b>Primeros pasos</b>', None),
@@ -937,6 +949,10 @@ RELEASES = [
             ],
             # ═══════════════════════════════ ZH ═══════════════════════════════
             "zh": [
+                ('h', 'Quick Scan'),
+                ('feature', 'Quick Scan：显示正确的层', '多层试验只要<b>任意</b>一层符合纱线筛选条件就会被找到（例如包覆纱中的纤度 167：氨纶芯 33 dtex + 效果纱 167 dtex）。结果列表以前显示第 1 层的纱线（33 dtex），看起来像是错误的结果。现在显示符合纱线筛选条件的那一层。', 'Requirement Hub → <b>Quick Scan</b>', None),
+                ('h', 'Jet Advisor'),
+                ('feature', '启动更快', 'Jet Advisor 和 Process Playground 第一次打开时会加载所有 DTY 试验。现在只需原来约五分之一的时间（数据相同）。', 'Tools → <b>Jet Advisor</b> / <b>Process Playground</b>', None),
                 ('h', '知识库'),
                 ('feature', '教程：Show Experiment', '知识库新增，新板块<b>使用 TrippleT</b>：Show Experiment 的动手教程。六个简短场景，基于重绘的界面——点击任意位置即可查看说明：标题栏、标签页、颜色（参考样、红/橙、备注、复测）、录入并保存数值的练习（不会保存任何内容）、右键菜单和工具。最后有测验。Show Experiment 的帮助窗口（F1 / <b>?</b>）中有<b>▶ 观看教程</b>按钮。仅限网页版。', '知识库 → 使用 TrippleT → 试验 → <b>Show Experiment</b>', None),
                 ('feature', '教程：入门', '<b>使用 TrippleT</b> → 基础 中同样新增：功能都在哪里——侧边栏、快速搜索（Ctrl+F）、帮助（F1）、铃铛、个人设置（含五种外观的预览），以及 TrippleT 在平板和手机上的用法。仅限网页版。', '知识库 → 使用 TrippleT → 基础 → <b>入门</b>', None),

@@ -371,6 +371,7 @@ class QuickScanEvaluator:
         rows = self._base_query(non_lookup_must, lookup_f)
         if not rows:
             return [], weighted_targets, distance_targets
+        self._show_matching_ply(rows, all_must)
 
         # Lab-Werte für weighted + distance laden
         score_fields = weighted_targets + distance_targets
@@ -423,6 +424,56 @@ class QuickScanEvaluator:
         return scored_rows[:500], weighted_targets, distance_targets
 
     # ---- SQL helpers -------------------------------------------------------
+
+    @staticmethod
+    def _yarn_matches(yarn: dict, f: dict) -> bool:
+        col, v = f["field"]["source_column"], yarn.get(f["field"]["source_column"])
+        if f["field"].get("data_type") == "lookup":
+            ids = f.get("value1") or []
+            return not ids or (v is not None and str(v) in {str(i) for i in ids})
+        if v is None:
+            return False
+        try:
+            v, op = float(v), f["operator"]
+            v1 = float(f["value1"]) if f.get("value1") not in (None, "") else None
+            v2 = float(f["value2"]) if f.get("value2") not in (None, "") else None
+        except (TypeError, ValueError):
+            return True
+        if op == "=":
+            return v == v1
+        if op == ">=":
+            return v >= v1
+        if op == "<=":
+            return v <= v1
+        if op == "between":
+            return v1 <= v <= v2
+        return True
+
+    def _show_matching_ply(self, rows: list, all_must: list) -> None:
+        """Yarn / titer / filaments of the hit list come from ply 1. A yarn filter matches ANY ply, so a trial
+        found by its 2nd ply (air covering: elastane core 33 dtex + effect 167 dtex) showed the 33 dtex yarn.
+        Show the first ply whose yarn passes all yarn filters instead (2026-12-11)."""
+        yf = [f for f in all_must if (f["field"].get("source_table_primary") or "").lower() == "tblyarn"
+              and (f["field"].get("data_type") == "lookup" and f.get("value1")
+                   or f["field"].get("data_type") != "lookup" and f.get("operator") in ("=", ">=", "<=", "between"))]
+        if not yf or not rows:
+            return
+        cols = sorted({f["field"]["source_column"] for f in yf} - {"Name", "Endtiter", "NumberOfFilaments"})
+        extra = "".join(f", y.`{c}`" for c in cols)          # columns of resolved fields (whitelist), as in the filter
+        ids = ",".join(str(int(r["trial_id"])) for r in rows)
+        plies = fetch_all(
+            f"SELECT tset.TrialID, tset.Ply, y.Name, y.Endtiter, y.NumberOfFilaments{extra} "
+            f"FROM tbltrialsettings tset JOIN tblyarn y ON y.ID = tset.YarnID "
+            f"WHERE tset.TrialID IN ({ids}) ORDER BY tset.TrialID, tset.Ply", [])
+        by_trial: dict = {}
+        for p in plies:
+            by_trial.setdefault(p["TrialID"], []).append(p)
+        for r in rows:
+            for p in by_trial.get(r["trial_id"], []):
+                if all(self._yarn_matches(p, f) for f in yf):
+                    if p["Ply"] != "Ply 1":
+                        r.update(yarn_name=p["Name"], titer=p["Endtiter"], filamente=p["NumberOfFilaments"])
+                    break
 
     def _cond(self, col, f):
         op, v1, v2 = f["operator"], f["value1"], f["value2"]

@@ -317,7 +317,7 @@ class Seeder:
             ("POY", "Partially oriented yarn"), ("FDY", "Fully drawn yarn"), ("DTY", "Draw textured yarn"),
             ("ATY", "Air textured yarn"), ("Elastane", "Elastan-Garn"), ("HOY", "High oriented yarn")]}
         self.colours = [db.ins("tblcolour", {"Colour": c, "GlobalID": gid()}) for c in
-                        ["raw white", "black dope dyed", "navy dope dyed", "grey melange", "red dope dyed"]]
+                        ["raw white", "black", "navy dope dyed", "grey melange", "red dope dyed"]]
         self.ygroups = {g: db.ins("tblyarngroup", {"GroupNumber": n_, "GroupName": g}) for n_, g in
                         [(10, "PES POY"), (20, "PA POY"), (30, "FDY"), (40, "Elastane"), (50, "DTY / ATY")]}
         self.producers = [db.ins("tblyarnproducer", {"Name": n_, "GlobalID": gid()}) for n_ in
@@ -629,6 +629,13 @@ class Seeder:
                "RequestStatus": status,
                "DenialReason": "Thema bereits abgeklärt (erfunden)" if status == 2 else None}
         rid = self.db.ins("tblexperimentrequests", row)
+        # ältere Fassungen (angenommene Änderungsvorschläge): Kopie mit PriorVersionOfID = aktuelle Anfrage
+        if status in (3, 4) and r.random() < 0.12 and self.db.col("tblexperimentrequests", "PriorVersionOfID"):
+            for k in range(r.randint(1, 2), 0, -1):
+                old = dict(row, Timestamp=d - dt.timedelta(days=3 * k), PriorVersionOfID=rid,
+                           Aufgabe=row["Aufgabe"] + f" (Fassung {3 - k})",
+                           Versuchsumfang=f"{r.randint(1, 3)} Serien mit je {r.randint(3, 8)} Versuchen")
+                self.db.ins("tblexperimentrequests", old)
         rec = {"id": rid, "status": status, "project": project, "created_by": uid, "yarn": y["id"], "date": d}
         self.requests.append(rec)
         return rec

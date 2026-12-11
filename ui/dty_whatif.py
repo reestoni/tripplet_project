@@ -155,11 +155,65 @@ def clean_rows(rows: Sequence[dict]) -> List[dict]:
     return out
 
 
-def load_rows() -> List[dict]:
-    """One dict per DTY trial: jet, yarn key (all plies), settings, targets."""
+def load_rows_sql() -> List[dict]:
+    """Former load_rows: everything in one statement (kept as reference for the test)."""
     from db.connection import fetch_all
     from db.trial_reference import exclude_references_sql
     return clean_rows(fetch_all(_SQL.replace("{ref_filter}", exclude_references_sql("t")), []))
+
+
+def _main_sql() -> str:
+    """_SQL without the three derived tables (yarn key, points/m, stability) - see load_rows."""
+    head, _sep, rest = _SQL.partition("JOIN (\n    SELECT s.TrialID,")
+    where = rest[rest.index("WHERE mt.Maschinentyp"):]
+    cols = head.replace("    yk.yarn_key, yk.yarn_name,\n", "").replace(
+        "    fpm.fpm, fpm.fpm_cv, stab.stab03, stab.stab06, stab.stab10, stab.stab13\n", "").rstrip()
+    cols = cols.replace("t.YarnTensionAfterJet AS t_after,", "t.YarnTensionAfterJet AS t_after")
+    return cols.rstrip() + "\n" + where
+
+
+def load_rows() -> List[dict]:
+    """One dict per DTY trial: jet, yarn key (all plies), settings, targets.
+
+    Same rows as one big statement (load_rows_sql), but the yarn key of the plies is built here: MySQL needed
+    ~1.4 s for the GROUP_CONCAT(DISTINCT ... ORDER BY) derived table on 7'500 trials, this takes ~0.2 s
+    (2026-12-11, first open of Jet Advisor / Process Playground)."""
+    from db.connection import fetch_all
+    from db.trial_reference import exclude_references_sql
+    main = fetch_all(_main_sql().replace("{ref_filter}", exclude_references_sql("t")), [])
+    plies: Dict[object, Dict[int, Optional[str]]] = defaultdict(dict)
+    for r in fetch_all("SELECT s.TrialID, s.YarnID, COALESCE(NULLIF(y.Kurzname, ''), y.Name) AS nm "
+                       "FROM tbltrialsettings s LEFT JOIN tblyarn y ON y.ID = s.YarnID "
+                       "WHERE s.YarnID IS NOT NULL", []):
+        plies[r["TrialID"]][int(r["YarnID"])] = r["nm"]
+    fpm = {r["TrialID"]: r for r in fetch_all(
+        "SELECT TrialID, AVG(FPm) AS fpm, AVG(FPmCV) AS fpm_cv "
+        "FROM tbllaboritematlab WHERE Tension = 0.0 GROUP BY TrialID", [])}
+    stab = {r["TrialID"]: r for r in fetch_all(
+        "SELECT TrialID, AVG(CASE WHEN Tension = 0.3 THEN Stability END) AS stab03, "
+        "AVG(CASE WHEN Tension = 0.6 THEN Stability END) AS stab06, "
+        "AVG(CASE WHEN Tension = 1.0 THEN Stability END) AS stab10, "
+        "AVG(CASE WHEN Tension = 1.3 THEN Stability END) AS stab13 "
+        "FROM tbllaboritematlab WHERE Tension IN (0.3, 0.6, 1.0, 1.3) GROUP BY TrialID", [])}
+    out = []
+    for r in main:
+        tid = r["trial_id"]
+        yarns = plies.get(tid)
+        if not yarns:                      # the old inner JOIN: trials without a yarn are left out
+            continue
+        names: List[str] = []
+        for yid in sorted(yarns):
+            nm = yarns[yid]
+            if nm is not None and nm not in names:   # GROUP_CONCAT(DISTINCT name ORDER BY YarnID)
+                names.append(nm)
+        d = dict(r)
+        d["yarn_key"] = "+".join(str(y) for y in sorted(yarns))
+        d["yarn_name"] = " + ".join(names) if names else None
+        f, s = fpm.get(tid) or {}, stab.get(tid) or {}
+        d.update(fpm=f.get("fpm"), fpm_cv=f.get("fpm_cv"), stab03=s.get("stab03"), stab06=s.get("stab06"),
+                 stab10=s.get("stab10"), stab13=s.get("stab13"))
+        out.append(d)
+    return clean_rows(out)
 
 
 # ── data set ────────────────────────────────────────────────────────────────

@@ -148,3 +148,14 @@ def test_goal_status():
     assert w.goal_status(w.KEEP, w.Change("fpm", w.SAME)) == w.MET
     assert w.goal_status(w.UP, w.Change("fpm", w.NO_CLEAR)) == w.NEUTRAL
     assert w.goal_status(w.UP, w.Change("fpm", w.UNCLEAR)) == w.UNKNOWN
+
+
+def test_load_rows_same_as_one_statement():
+    """load_rows builds the yarn key in Python (faster) - same rows as the former single statement."""
+    import pytest
+    try:
+        a, b = w.load_rows_sql(), w.load_rows()
+    except Exception as exc:                     # no database on this computer
+        pytest.skip(f"no database: {exc}")
+    key = lambda r: r["trial_id"]
+    assert sorted(a, key=key) == sorted(b, key=key)

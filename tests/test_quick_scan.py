@@ -104,3 +104,18 @@ def test_ruleset_roundtrip(fields):
     finally:
         execute("DELETE FROM tblrequirementrule WHERE set_id=%s", [set_id])
         execute("DELETE FROM tblrequirementset WHERE set_id=%s", [set_id])
+
+
+def test_yarn_filter_matches_one_ply():
+    """Hit list shows the ply that matched the yarn filters, not always ply 1 (2026-12-11)."""
+    from db.quick_scan import QuickScanEvaluator as QS
+    titer = {"field": {"source_column": "Endtiter", "data_type": "numeric"}, "operator": "=", "value1": "167"}
+    rng = {"field": {"source_column": "NumberOfFilaments", "data_type": "numeric"}, "operator": "between",
+           "value1": 40, "value2": 60}
+    look = {"field": {"source_column": "MaterialID", "data_type": "lookup"}, "value1": [3, 4]}
+    core = {"Endtiter": 33, "NumberOfFilaments": 4, "MaterialID": 9}
+    effect = {"Endtiter": 167, "NumberOfFilaments": 48, "MaterialID": 3}
+    assert not QS._yarn_matches(core, titer) and QS._yarn_matches(effect, titer)
+    assert QS._yarn_matches(effect, rng) and not QS._yarn_matches(core, rng)
+    assert QS._yarn_matches(effect, look) and not QS._yarn_matches(core, look)
+    assert not QS._yarn_matches({"Endtiter": None}, titer)
