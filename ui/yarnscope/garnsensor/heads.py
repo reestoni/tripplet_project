@@ -43,6 +43,11 @@ HEADS: Dict[str, Head] = {
 }
 
 
+# Heads that stay in the code (files, evaluation, tests) but are not offered anywhere (Nutzerentscheid 2026-12-11: the
+# cross90 head will probably not be built). Unhide = remove the key here.
+HIDDEN = frozenset({"cross90"})
+
+
 def get(key: Optional[str]) -> Head:
     """The head of a key; unknown or empty -> the first head (old files and devices)."""
     return HEADS.get(str(key or DEFAULT_HEAD), HEADS[DEFAULT_HEAD])
@@ -52,10 +57,15 @@ def is_known(key: Any) -> bool:
     return isinstance(key, str) and key in HEADS
 
 
+def is_offered(key: Any) -> bool:
+    """A head the user can choose (known and not hidden)."""
+    return is_known(key) and key not in HIDDEN
+
+
 def listing() -> List[Dict[str, Any]]:
-    """For the page: key + default spacing + how the channels are combined."""
+    """For the page: the heads offered (not HIDDEN) - key + default spacing + how the channels are combined."""
     return [{"key": h.key, "spacing_mm": h.spacing_mm, "combine": h.combine, "same_view": h.same_view}
-            for h in HEADS.values()]
+            for h in HEADS.values() if h.key not in HIDDEN]
 
 
 def as_attrs(head: Head) -> Dict[str, Any]:

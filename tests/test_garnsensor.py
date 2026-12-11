@@ -234,7 +234,8 @@ def test_heads_defaults_and_old_files():
     assert heads.get("cross90").combine == "mean" and heads.get("cross90").spacing_mm == 20.0
     assert heads.is_known("cross90") and not heads.is_known("x") and not heads.is_known(None)
     assert heads.as_attrs(heads.get("cross90"))["head"] == "cross90"
-    assert {h["key"] for h in heads.listing()} == {"inline", "cross90"}
+    assert {h["key"] for h in heads.listing()} == {"inline"}                 # cross90 hidden (2026-12-11), code stays
+    assert heads.is_offered("inline") and not heads.is_offered("cross90")
 
 
 def test_calibration_one_per_head():
