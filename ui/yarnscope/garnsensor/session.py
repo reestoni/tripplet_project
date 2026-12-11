@@ -37,6 +37,17 @@ BACKLOG_WARN = 400              # frames in the queue (~1 s of data)
 STOP_REASONS = ("length", "manual", "time", "error", "overrun")
 
 
+class _NoFile:
+    """Recorder stand-in for a run without a file (YarnScope Live with "save" off)."""
+    n = 0
+
+    def append(self, a, b) -> None:
+        self.n += len(a)
+
+    def finish(self, attrs=None, speed=None):
+        return None
+
+
 class P1Session:
     def __init__(self) -> None:
         self.dev: Optional[GarnsensorDevice] = None
@@ -60,6 +71,8 @@ class P1Session:
         self._rest_b = np.zeros(0, np.uint16)
         self._over = 0
         self._tara_busy = False
+        self._tap: Optional[Callable[[np.ndarray, np.ndarray, Any], None]] = None
+        self._rec_off = False
 
     # ------------------------------------------------------------------------------------------ connection
     def connect(self, port: Optional[str] = None, serial_obj: Any = None, wanted_serial: Optional[str] = None,
@@ -189,10 +202,13 @@ class P1Session:
     def start(self, path, attrs: Dict[str, Any], context: Dict[str, Any], stop_m: float = STOP_M,
               on_finished: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
               calibration: Optional[Calibration] = None, max_s: float = MAX_RUN_S,
-              fixed_speed: Optional[float] = None) -> None:
+              fixed_speed: Optional[float] = None, tap: Optional[Callable[[np.ndarray, np.ndarray, Any], None]] = None
+              ) -> None:
         """context = what the page shows (series, trial, user ...). on_finished(result) runs in the run thread after the
         file is closed (evaluation + database) and returns what is added to the result.
-        fixed_speed (m/min): length = this speed x time instead of the measured speed (live_speed, fixed mode)."""
+        fixed_speed (m/min): length = this speed x time instead of the measured speed (live_speed, fixed mode).
+        YarnScope Live (2026-12-11): path None = no file, stop_m None = no length stop, tap(a, b, estimator) gets every
+        chunk after the estimator (in the run thread - must be fast)."""
         with self.lock:
             if self.dev is None or not self.dev.connected:
                 raise DeviceError("not_connected", "Not connected.")
@@ -213,7 +229,8 @@ class P1Session:
                 **heads_mod.as_attrs(self.head),
                 "stop_length_m": stop_m, "speed_mode": "fixed" if fixed_speed else "auto",
                 **({"fixed_speed_m_min": float(fixed_speed)} if fixed_speed else {}), **attrs}
-            rec = HDF5Recorder(path, all_attrs)
+            rec = HDF5Recorder(path, all_attrs) if path else _NoFile()
+            self._tap, self._rec_off = tap, False
             self._est = for_head(self.head, spacing_mm=cal.spacing_mm, stop_m=stop_m, fixed_m_min=fixed_speed)
             self._q = queue.Queue()
             self._sig_a, self._sig_b = [], []
@@ -221,7 +238,7 @@ class P1Session:
             self._over = 0
             self._stop_reason = None
             self.result, self.error = None, None
-            self.run = {"context": context, "path": str(path), "stop_m": stop_m, "t0": time.time(),
+            self.run = {"context": context, "path": str(path) if path else None, "stop_m": stop_m, "t0": time.time(),
                         "started_at": all_attrs["started_at"], "max_s": max_s, "backlog": 0, "received": 0}
             self.state = "measuring"
             try:
@@ -240,13 +257,24 @@ class P1Session:
             self._stop_reason = self._stop_reason or reason
             self._q.put(None)
 
+    def stop_recording(self) -> None:
+        """YarnScope Live: the file ends here (save limit); measuring and the live values go on."""
+        self._rec_off = True
+
     def _on_data(self, idx: int, a: np.ndarray, b: np.ndarray) -> None:
         self._q.put((idx, a, b))
 
     def _consume(self, item, rec: HDF5Recorder) -> None:
         _idx, a, b = item
-        rec.append(a, b)
+        if not self._rec_off:
+            rec.append(a, b)
         self._est.feed(a, b)
+        if self._tap is not None:
+            try:
+                self._tap(a, b, self._est)
+            except Exception as e:  # noqa: BLE001 - the recording goes on; the live view says why it stopped
+                self._tap = None
+                self._event("tap_error", f"{type(e).__name__}: {e}"[:200])
         self.run["received"] += len(a)
         if (a.max() > OVER_HI or a.min() < OVER_LO or b.max() > OVER_HI or b.min() < OVER_LO):
             self._over += 1
@@ -317,7 +345,8 @@ class P1Session:
                      "rate_hz_device": checks["rate_hz"], "quality_flags": checks["flags"],
                      "ended_at": _dt.datetime.now().isoformat(timespec="seconds")}
             path = rec.finish(attrs, est.as_dict())
-            result = {"path": str(path), "file": path.name, "stop_reason": reason, "checks": checks,
+            result = {"path": str(path) if path else None, "file": path.name if path else None,
+                      "stop_reason": reason, "checks": checks,
                       "length_m_live": attrs["length_m_live"], "mean_speed_m_min": attrs["mean_speed_m_min"],
                       "valid_speed_ratio": attrs["valid_speed_ratio"], "samples": rec.n,
                       "fixed_speed_m_min": est.fixed_m_min, "measured_speed_m_min": est.measured_m_min(True),
@@ -334,7 +363,7 @@ class P1Session:
             self.state = "done" if (self.dev is not None and self.dev.connected) else "disconnected"
             if self.state == "done" and self.tara:
                 self.state = "ready"
-            self._event("done", f"{result['file']} ({reason})")
+            self._event("done", f"{result['file'] or '-'} ({reason})")
         except Exception as e:  # noqa: BLE001
             self.error = f"{type(e).__name__}: {e}"
             self.state = "error"

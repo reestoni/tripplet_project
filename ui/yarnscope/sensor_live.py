@@ -41,6 +41,17 @@ file. A pause sits at one metre position (the metres stand still) and is drawn a
 (ui/yarnscope/live_log.py: machine, its Machine Data fields + free ones, note) is entered at any time, does not pause, and
 goes with pauses and rows into the side file, so "load" shows the same documentation again.
 
+SENSOPTIC + GARNSENSOR P1 (Nutzerwunsch 2026-12-11: "live stats von zwei Sensoren gleichzeitig, OBD 5.192 und P1"): with
+p1_session one NI sensor and the P1 run side by side. The P1 measures its own speed (live_speed.py) and its raw data become
+a 0.2 mm diameter profile while it runs (garnsensor/live_profile.py, the same steps as the file evaluation); it is cut into
+windows of the same length and analysed the same way (knots/m + CV, thickness = diameter). Rows hold both sensors; a row
+is made by whichever source reaches its window first and completed by the other one (row["v"] = version, view(ver=) hands
+out the completed rows again). Speed of the NI sensor (speed_source): "fixed" (typed, as before) or "p1" - the box reads at
+a fixed rate and every BLOCK_S its samples are placed with the P1's current speed (like auto speed with two sensors). The
+windows of the two sources count their own metres; after a pause both continue at the higher row number. The P1 file
+(raw data, /speed) goes next to the TDMS as <name>_p1_<YYYYmmdd_HHMMSS>.h5 (p1_folder: the API passes the local folder for the
+simulated device). P1 values are not calibrated yet (wire missing) - view()["p1"]["uncalibrated"].
+
 One live session per process (the box can do one thing at a time; sensor_measure._measuring is held while it
 runs). Qt-free: the desktop window (ui/widgets/sensor_live_window.py) and tripplet_web app/sensor_live_api.py poll
 state(). Tests: tests/test_sensor_live.py with a fake streaming box.
@@ -71,6 +82,8 @@ BOOKMARK_M = 100.0                    # default length of a bookmark
 BOOKMARK_RANGE = (5.0, 300.0)
 BUFFER_M = BOOKMARK_RANGE[1]          # rolling buffer per sensor (float32, ~5 MB per axis at 300 m)
 MAX_BOOKMARKS = 20
+P1_MAX_S = 8 * 3600.0                 # safety stop of the P1 run in a live session
+P1_STEP_MM = 0.2                      # grid of the P1 profile (garnsensor/evaluation.STEP_MM)
 
 _lock = threading.Lock()
 _current: Optional["LiveSession"] = None
@@ -122,23 +135,33 @@ class _Writer:
 
 
 class LiveSession:
-    def __init__(self, *, box: str, head_name: str, connector: str, speed_m_min: Any, second: Any = None,
+    def __init__(self, *, box: str, head_name: str, connector: str, speed_m_min: Any = None, second: Any = None,
                  distance_mm: Any = None, window_m: Any = WINDOW_M, save: bool = True, name: Any = "live",
                  kind: str = "dty", user: Optional[Dict[str, Any]] = None, auto_speed: bool = False,
-                 machine_id: Any = None):
+                 machine_id: Any = None, p1_session: Any = None, p1_folder: Any = None, speed_source: str = ""):
         self.sensors = sm._sensors(head_name, connector, second)
         n_ch = sum(h.n_axes for h, _c in self.sensors)
+        self.p1 = p1_session
+        self.p1_folder = Path(p1_folder) if p1_folder else None
+        self.speed_source = "pair" if auto_speed else ("p1" if speed_source == "p1" else "fixed")
+        if self.p1 is not None:
+            if len(self.sensors) != 1:
+                raise sm.MeasureError("p1_one_sensor", "with the P1 only one sensor on the box")
+            if self.p1.state not in ("ready", "done") or not self.p1.tara:
+                raise sm.MeasureError("p1_not_ready", "P1 not connected, no tara or busy", state=str(self.p1.state))
+        elif self.speed_source == "p1":
+            raise sm.MeasureError("p1_needed", "speed from the P1 without the P1")
         try:
             w = float(window_m)
         except (TypeError, ValueError):
             w = WINDOW_M
         self.window_m = min(max(w, WINDOW_RANGE[0]), WINDOW_RANGE[1])
         self.distance_mm = float(distance_mm) if distance_mm not in (None, "") and float(distance_mm) > 0 else None
-        self.auto_speed = bool(auto_speed)
+        self.auto_speed = bool(auto_speed) or self.speed_source == "p1"     # resampled to 0.25 mm in the analysis
         self._speeds: List[float] = []
         self._meters_auto = 0.0
         if self.auto_speed:
-            if len(self.sensors) < 2 or not self.distance_mm:
+            if self.speed_source == "pair" and (len(self.sensors) < 2 or not self.distance_mm):
                 raise sm.MeasureError("auto_needs_two", "auto speed needs a second sensor and the distance")
             self.rate = min(AUTO_RATE_MAX, 0.95 * sm.MAX_AGGREGATE_RATE / n_ch)
             self.speed = 0.0                  # = the last measured speed while running
@@ -175,6 +198,20 @@ class LiveSession:
         self.log = LiveLog()
         if machine_id not in (None, "", 0):
             self.log.set_machine(machine_id)
+        # rows of two sources (2026-12-11): merged by window number, version per change
+        self._rows_lock = threading.Lock()
+        self._by_i: Dict[int, Dict[str, Any]] = {}
+        self._ver = 0
+        self._ni_next = 0
+        self._p1_next = 0
+        self._p1q: "queue.Queue" = queue.Queue()
+        self._p1_prof = None
+        self._p1_restart = False
+        self._p1_rec_stopped = False
+        self._p1_tail: List[np.ndarray] = []
+        self._p1_tail_pts = 0
+        self.p1_file: Optional[str] = None
+        self.p1_error: Optional[str] = None
 
     # ------------------------------------------------------------------------------------------- public
     def start(self) -> None:
@@ -182,16 +219,24 @@ class LiveSession:
             folder = sm.tdms_folder(self.kind)
             raise sm.MeasureError("folder_missing", f"{folder} not reachable", folder=str(folder))
         self.box_info = sm._check_box(self.box)
+        if self.p1 is not None:
+            self._start_p1()
         self.state = "running"
         self.started_at = time.time()
         t1 = threading.Thread(target=self._acquire, name="yarnscope-live-daq", daemon=True)
         t2 = threading.Thread(target=self._analyse, name="yarnscope-live-analysis", daemon=True)
         self._threads = [t1, t2]
+        if self.p1 is not None:
+            t3 = threading.Thread(target=self._analyse_p1, name="yarnscope-live-p1", daemon=True)
+            self._threads.append(t3)
+            t3.start()
         t2.start()
         t1.start()
 
     def stop(self, wait: float = 20.0) -> None:
         self._stop.set()
+        if self.p1 is not None and self.p1.state == "measuring":
+            self.p1.stop("manual")
         if self.state == "running":
             self.state = "stopping"
         for t in self._threads:
@@ -203,13 +248,25 @@ class LiveSession:
         r = self.actual_rate or self.rate
         return self.samples / r * self.speed / 60.0 if r else 0.0
 
-    def view(self, since: int = 0) -> Dict[str, Any]:
-        rows = [r for r in self.rows if r["i"] >= since]
-        return {"state": self.state, "error": self.error, "rows": rows, "n_rows": len(self.rows),
+    def sensor_list(self) -> List[Dict[str, Any]]:
+        out = [{"head": h.name, "connector": c, "axes": h.n_axes} for h, c in self.sensors]
+        if self.p1 is not None:
+            out.append({"head": "P1", "connector": "USB", "axes": 1, "source": "p1", "p1_head": self.p1.head.key,
+                        "step_mm": P1_STEP_MM})
+        return out
+
+    def view(self, since: int = 0, ver: Optional[int] = None) -> Dict[str, Any]:
+        """Rows from window `since` on; with ver also every row changed after that version (a row of two sources is
+        completed later by the slower one)."""
+        with self._rows_lock:
+            rows = [dict(r) for r in self.rows if r["i"] >= since or (ver is not None and r.get("v", 0) > ver)]
+            cur_ver = self._ver
+        return {"state": self.state, "error": self.error, "rows": rows, "n_rows": len(self.rows), "ver": cur_ver,
+                "speed_source": self.speed_source, "p1": self._p1_view(),
                 "meters": round(self.meters(), 1), "seconds": round(time.time() - self.started_at, 1) if self.started_at else 0,
                 "speed": self.speed, "auto_speed": self.auto_speed, "window_m": self.window_m,
                 "rate": round(self.actual_rate or 0, 1),
-                "sensors": [{"head": h.name, "connector": c, "axes": h.n_axes} for h, c in self.sensors],
+                "sensors": self.sensor_list(),
                 "distance_mm": self.distance_mm, "save": self.save, "save_stopped": self.save_stopped,
                 "files": list(self.files), "name": self.name, "kind": self.kind,
                 "user": self.user.get("username") or self.user.get("id"),
@@ -229,11 +286,15 @@ class LiveSession:
                                 "until": None})
             with self._tail_lock:                       # bookmarks never span a pause
                 self._tail, self._tail_pts = [], 0
+                self._p1_tail, self._p1_tail_pts = [], 0
             self._q.put(_RESET)
         return self.view(len(self.rows))
 
     def resume(self) -> Dict[str, Any]:
         if self.paused:
+            if self.p1 is not None:                     # both sources go on at the same row number
+                nxt = max(self._ni_next, self._p1_next)
+                self._ni_next = self._p1_next = nxt
             self.paused = False
             if self.pauses:
                 self.pauses[-1]["until"] = _dt.datetime.now().isoformat(timespec="seconds")
@@ -283,6 +344,141 @@ class LiveSession:
     def _sensor_values(self, y, j: int) -> Dict[str, Any]:
         return sensor_values(y, self._offsets[j] if j < len(self._offsets) else None)
 
+    def _merge_row(self, i: int, first: int, values: List[Optional[Dict[str, Any]]], extra: Dict[str, Any]) -> None:
+        """Puts the values of one source (sensors first .. first+len-1) into row i; makes the row if it is the first."""
+        n = len(self.sensors) + (1 if self.p1 is not None else 0)
+        with self._rows_lock:
+            self._ver += 1
+            r = self._by_i.get(i)
+            if r is None:
+                r = {"i": i, "from_m": round(i * self.window_m, 1), "to_m": round((i + 1) * self.window_m, 1),
+                     "t": round(time.time() - (self.started_at or time.time()), 1), "sensors": [None] * n}
+                self.rows.append(r)
+                self._by_i[i] = r
+                if len(self.rows) > MAX_ROWS:
+                    for old in self.rows[: len(self.rows) - MAX_ROWS]:
+                        self._by_i.pop(old["i"], None)
+                    del self.rows[: len(self.rows) - MAX_ROWS]
+            for k, v in enumerate(values):
+                r["sensors"][first + k] = v
+            r.update(extra)
+            r["v"] = self._ver
+
+    def _add_row(self, row: Dict[str, Any]) -> None:
+        """A row of the NI sensors (window self._ni_next)."""
+        extra = {k: v for k, v in row.items() if k not in ("i", "from_m", "to_m", "t", "sensors")}
+        self._merge_row(row["i"], 0, row["sensors"], extra)
+
+    # ------------------------------------------------------------------------------------------- P1 source
+    def _start_p1(self) -> None:
+        path = None
+        if self.save:
+            folder = (self.p1_folder or sm.tdms_folder(self.kind)) / sm.MANUAL_DIR
+            folder.mkdir(parents=True, exist_ok=True)
+            stem = f"{self.name}_p1_{_dt.datetime.now():%Y%m%d_%H%M%S}"
+            path, k = folder / f"{stem}.h5", 2
+            while path.exists():
+                path, k = folder / f"{stem}_{k}.h5", k + 1
+        try:
+            self.p1.start(path, {"live": 1, "live_name": self.name}, {"live": self.name,
+                          "user": self.user.get("username")}, stop_m=None, max_s=P1_MAX_S, tap=self._p1_tap)
+        except Exception as e:  # noqa: BLE001 - DeviceError: not connected, busy, no tara
+            raise sm.MeasureError("p1_failed", str(getattr(e, "detail", e))[:300],
+                                  detail=str(getattr(e, "detail", e))[:300])
+
+    def _p1_tap(self, a: np.ndarray, b: np.ndarray, est: Any) -> None:
+        """In the P1 run thread: raw chunk -> finished 0.2 mm bins -> analysis queue (fast, numpy only)."""
+        from ui.yarnscope.garnsensor.live_profile import LiveProfile
+        if self._p1_prof is None:
+            self._p1_prof = LiveProfile(self.p1.tara, self.p1.calibration, self.p1.head)
+        prof = self._p1_prof
+        if self.paused or self._stop.is_set():
+            prof.skip(est)
+            self._p1_restart = True
+            return
+        if self._p1_restart:
+            prof.restart()
+            self._p1_restart = False
+            self._p1q.put(_RESET)
+        out = prof.feed(a, b, est)
+        if out:
+            self._p1q.put((out, prof.take_speeds()))
+        if self.save and not self._p1_rec_stopped and prof.meters > SAVE_LIMIT_M:
+            self._p1_rec_stopped = True
+            self.p1.stop_recording()
+
+    def _p1_speed_now(self) -> Optional[float]:
+        """Current speed of the P1 (mean of its valid blocks of the last 0.5 s) - the NI sensor's speed in mode "p1"."""
+        est = getattr(self.p1, "_est", None)
+        if est is None or not est.direction:
+            return None
+        return est.speed_m_min()
+
+    def _analyse_p1(self) -> None:
+        win = int(round(self.window_m * 1000.0 / P1_STEP_MM))
+        buf: List[np.ndarray] = []
+        have = 0
+        speeds: List[float] = []
+        j = len(self.sensors)
+        limit = int(BUFFER_M * 1000.0 / P1_STEP_MM) + 1
+        while True:
+            item = self._p1q.get()
+            if item is None:
+                return
+            if item is _RESET:
+                buf, have, speeds = [], 0, []
+                continue
+            bins, sp = item
+            piece = np.concatenate(bins)
+            speeds += sp
+            buf.append(piece)
+            have += len(piece)
+            with self._tail_lock:
+                self._p1_tail.append(piece.astype(np.float32))
+                self._p1_tail_pts += len(piece)
+                while self._p1_tail and self._p1_tail_pts - len(self._p1_tail[0]) >= limit:
+                    self._p1_tail_pts -= len(self._p1_tail.pop(0))
+            while have >= win:
+                cat = np.concatenate(buf)
+                y, buf = cat[:win], [cat[win:]]
+                have -= win
+                vals = sensor_values(y, 0.0, P1_STEP_MM)
+                v = float(np.mean(speeds)) if speeds else None
+                speeds = []
+                i = self._p1_next
+                self._p1_next += 1
+                self._merge_row(i, j, [vals], {"p1_speed": _num(v, 1)})
+
+    def _finish_p1(self) -> None:
+        """End of the run: stop the P1, wait for its file, end the P1 analysis."""
+        if self.p1 is None:
+            return
+        if self.p1.state == "measuring":
+            self.p1.stop("manual")
+        t0 = time.time()
+        while self.p1.state in ("measuring", "stopping", "evaluating") and time.time() - t0 < 30:
+            time.sleep(0.05)
+        res = self.p1.result or {}
+        self.p1_file = res.get("file")
+        if self.p1.error:
+            self.p1_error = str(self.p1.error)[:300]
+        self._p1q.put(None)
+
+    def _p1_view(self) -> Optional[Dict[str, Any]]:
+        if self.p1 is None:
+            return None
+        est = getattr(self.p1, "_est", None)
+        cal = self.p1.calibration
+        prof = self._p1_prof
+        out = {"state": self.p1.state, "simulated": bool(self.p1.simulated), "head": self.p1.head.key,
+               "meters": round(prof.meters, 1) if prof else 0.0, "speed": None, "valid": None, "started": False,
+               "no_yarn": False, "uncalibrated": bool(cal.placeholder or cal.source == "ideal"),
+               "error": self.p1_error or self.p1.error, "file": self.p1_file, "save_stopped": self._p1_rec_stopped}
+        if est is not None and self.p1.state in ("measuring", "stopping"):
+            out.update(speed=_num(est.speed_m_min(), 1), valid=_num(est.valid_ratio_recent(), 2),
+                       started=bool(est.direction), no_yarn=bool(est.no_yarn()))
+        return out
+
     def _write_side_file(self) -> None:
         """All rows of the run next to its main TDMS (load_saved shows exactly these curves later)."""
         if not self.files:
@@ -291,7 +487,7 @@ class LiveSession:
             import json
             folder = sm.tdms_folder(self.kind) / sm.MANUAL_DIR
             data = {"v": 1, "name": self.name, "files": list(self.files), "kind": self.kind, "window_m": self.window_m,
-                    "sensors": [{"head": h.name, "connector": c, "axes": h.n_axes} for h, c in self.sensors],
+                    "sensors": self.sensor_list(), "speed_source": self.speed_source, "p1": self._p1_view(),
                     "distance_mm": self.distance_mm, "auto_speed": self.auto_speed, "speed": self.speed,
                     "rate": round(self.actual_rate or 0, 1), "meters": round(self.meters(), 1),
                     "started_at": _dt.datetime.fromtimestamp(self.started_at).isoformat(timespec="seconds") if self.started_at else None,
@@ -343,6 +539,11 @@ class LiveSession:
         speed = sum(n * v for n, v in wv) / sum(n for n, _v in wv) if wv else self.speed
         sens = [self._sensor_values(sensor_pair.combined([np.asarray(a, dtype=float) for a in ax]), j)
                 for j, ax in enumerate(axes)]
+        if self.p1 is not None:                         # the same length of the P1 (its own metres)
+            with self._tail_lock:
+                tail = list(self._p1_tail)
+            y = np.concatenate(tail)[-int(round(want * 1000.0 / P1_STEP_MM)):] if tail else np.zeros(0)
+            sens.append(sensor_values(y, 0.0, P1_STEP_MM) if len(y) >= BOOKMARK_RANGE[0] * 1000.0 / P1_STEP_MM else None)
         self._bm_seq += 1
         b = {"id": self._bm_seq, "at": _dt.datetime.now().isoformat(timespec="seconds"),
              "at_m": round(self.meters(), 1), "length_m": round(pts / ppm, 1), "speed": _num(speed, 1),
@@ -489,10 +690,13 @@ class LiveSession:
             self._writers = []
         finally:
             self._q.put(None)
+            self._finish_p1()
             for t in self._threads[1:]:
                 t.join(30)
             if self._writers:
                 self._close_writers()
+            if self.p1_file:
+                self.files.append(self.p1_file)
             self._write_side_file()
             self.state = "error" if self.error and self.state != "stopping" else "done"
 
@@ -501,14 +705,13 @@ class LiveSession:
             self._analyse_auto()
             return
         from ui.yarnscope import sensor_pair
-        from ui.yarnscope.dty_analysis import analyze_series
-        i = 0
         while True:
             item = self._q.get()
             if item is None:
                 return
             if item is _RESET:
                 continue
+            i = self._ni_next
             rate = self.actual_rate or self.rate
             row: Dict[str, Any] = {"i": i, "from_m": round(i * self.window_m, 1), "to_m": round((i + 1) * self.window_m, 1),
                                    "t": round(time.time() - (self.started_at or time.time()), 1), "sensors": []}
@@ -525,10 +728,8 @@ class LiveSession:
                 row.update(corr=_num(r["corr"], 3), delay_ms=_num(d * 1000.0 if d else None, 3),
                            speed=_num(sensor_pair.speed_m_min(self.distance_mm, d) if d and self.distance_mm else None, 1),
                            distance_from_speed_mm=_num(self.speed / 60.0 * abs(d) * 1000.0 if d else None, 1))
-            self.rows.append(row)
-            if len(self.rows) > MAX_ROWS:
-                del self.rows[: len(self.rows) - MAX_ROWS]
-            i += 1
+            self._add_row(row)
+            self._ni_next = i + 1
 
 
     # ------------------------------------------------------------------------------------- auto speed
@@ -544,7 +745,6 @@ class LiveSession:
         out: List[List[List[np.ndarray]]] = [[] for _ in range(ns)]          # resampled, not yet in a window
         out_n = 0
         block_v: List[tuple] = []                                            # (speed, corr) of the window's blocks
-        i_row = 0
         last_v: Optional[float] = None
         while True:
             item = self._q.get()
@@ -570,10 +770,14 @@ class LiveSession:
                     blk.append([x[:n] for x in cat])
                     raw[j] = [[x[n:] for x in cat]]
                 have -= n
-                r = sensor_pair.find_delay(sensor_pair.combined(blk[0]), sensor_pair.combined(blk[1]), sm.SPACING_MM,
-                                           max_lag=int(sensor_pair.DEFAULT_MAX_DELAY_S * rate))
-                ok = bool(r["ok"]) and bool(r["lag"])   # either direction
-                v = sensor_pair.speed_m_min(self.distance_mm, r["lag"] / rate) if ok else None
+                if self.speed_source == "p1":           # speed of the P1 at this moment (2026-12-11)
+                    r = {"corr": None}
+                    v = self._p1_speed_now()
+                else:
+                    r = sensor_pair.find_delay(sensor_pair.combined(blk[0]), sensor_pair.combined(blk[1]), sm.SPACING_MM,
+                                               max_lag=int(sensor_pair.DEFAULT_MAX_DELAY_S * rate))
+                    ok = bool(r["ok"]) and bool(r["lag"])   # either direction
+                    v = sensor_pair.speed_m_min(self.distance_mm, r["lag"] / rate) if ok else None
                 if v is not None and not (sm.SPEED_RANGE[0] <= v <= sm.SPEED_RANGE[1]):
                     v = None
                 if v is not None:
@@ -617,9 +821,10 @@ class LiveSession:
                         wins.append([x[:win_pts] for x in cat])
                         out[j] = [[x[win_pts:] for x in cat]]
                     out_n -= win_pts
+                    i_row = self._ni_next
                     self._row_auto(i_row, wins, block_v)
+                    self._ni_next = i_row + 1
                     block_v = []
-                    i_row += 1
             if done:
                 return
 
@@ -635,23 +840,23 @@ class LiveSession:
         mv = float(np.mean(vs)) if vs else None
         row.update(speed=_num(mv, 1), corr=_num(float(np.mean(cs)) if cs else None, 3),
                    speed_min=_num(min(vs) if vs else None, 1), speed_max=_num(max(vs) if vs else None, 1),
-                   delay_ms=_num(self.distance_mm / 1000.0 / (mv / 60.0) * 1000.0 if mv else None, 3))
-        self.rows.append(row)
-        if len(self.rows) > MAX_ROWS:
-            del self.rows[: len(self.rows) - MAX_ROWS]
+                   delay_ms=_num(self.distance_mm / 1000.0 / (mv / 60.0) * 1000.0 if mv and self.distance_mm else None, 3))
+        self._add_row(row)
 
 
-def sensor_values(y, offset: Optional[float]) -> Dict[str, Any]:
-    """One sensor's window: knots/m + CV (YarnScope detection) and, with an empty value, the thickness."""
-    from ui.yarnscope.dty_analysis import analyze_series
+def sensor_values(y, offset: Optional[float], step_mm: float = sm.SPACING_MM) -> Dict[str, Any]:
+    """One sensor's window: knots/m + CV (YarnScope detection) and, with an empty value, the thickness.
+    step_mm: grid of the signal (Sensoptic 0.25 mm, P1 0.2 mm - the detection works in mm, dty_analysis.min_seg_pts_for).
+    P1: offset 0.0 - its signal is already the diameter."""
+    from ui.yarnscope.dty_analysis import analyze_series, min_seg_pts_for
     y = np.asarray(y, dtype=float)
     out: Dict[str, Any] = {"fpm": None, "cv": None, "mean_um": _num(float(np.mean(y)), 1) if len(y) else None}
     try:
-        r = analyze_series(y, sm.SPACING_MM, 3)
+        r = analyze_series(y, step_mm, min_seg_pts_for(step_mm))
         out.update(fpm=_num(r.get("knots_per_m"), 1), cv=_num((r.get("ol_period_mm_stats") or {}).get("cv"), 1))
     except Exception:  # noqa: BLE001 - e.g. no yarn in the sensor
         pass
-    out.update(thickness(y, offset))
+    out.update(thickness(y, offset, step_mm))
     return out
 
 
@@ -709,7 +914,7 @@ def _loaded_view(d: Dict[str, Any], file: str, exact: bool) -> Dict[str, Any]:
             "user": d.get("user"), "bookmarks": d.get("bookmarks") or [], "bookmark_range": list(BOOKMARK_RANGE),
             "bookmark_m": BOOKMARK_M, "loaded": file, "loaded_at": d.get("started_at"), "exact": exact,
             "paused": False, "pauses": d.get("pauses") or [], "machine": d.get("machine"),
-            "changes": d.get("changes") or []}
+            "changes": d.get("changes") or [], "speed_source": d.get("speed_source"), "p1": d.get("p1"), "ver": 0}
 
 
 def load_saved(file: Any, kind: str = "dty", progress=None, cancel=None) -> Dict[str, Any]:
@@ -788,17 +993,17 @@ def zero_offset(zero: Optional[Dict[str, Any]], connector: str, n_axes: int) -> 
     return float(np.mean(vals[:n_axes])) if len(vals) >= n_axes else None
 
 
-def thickness(y, offset: Optional[float]) -> Dict[str, Optional[float]]:
+def thickness(y, offset: Optional[float], step_mm: float = sm.SPACING_MM) -> Dict[str, Optional[float]]:
     """{d_um, d_bulk, d_knot}: mean thickness of the window, of its open (bulky) parts and of its knots, minus the empty
     value; knots = dty_analysis.knot_runs (the YarnScope detection). All None without an empty value."""
     none = {"d_um": None, "d_bulk": None, "d_knot": None}
     y = np.asarray(y, dtype=float)
     if offset is None or not len(y):
         return none
-    from ui.yarnscope.dty_analysis import knot_runs
+    from ui.yarnscope.dty_analysis import knot_runs, min_seg_pts_for
     mask = np.zeros(len(y), dtype=bool)
     try:
-        for a, b in knot_runs(y, 3)[0]:
+        for a, b in knot_runs(y, min_seg_pts_for(step_mm))[0]:
             mask[a:b] = True
     except Exception:  # noqa: BLE001 - no structure: only the mean
         mask[:] = False

@@ -20,8 +20,8 @@ LAG = 400
 class StreamDaq(sm.Daq):
     """Same yarn for ai1/ai9 (sensor 1) and ai4 (sensor 2, LAG samples later); chunks as fast as possible."""
 
-    def __init__(self, max_chunks=10_000):
-        self.max_chunks = max_chunks
+    def __init__(self, max_chunks=10_000, pace=0.002):
+        self.max_chunks, self.pace = max_chunks, pace
         self.base = _yarn(1_200_000 + LAG, seed=11)
         self.calls = []
 
@@ -46,7 +46,7 @@ class StreamDaq(sm.Daq):
             volts = np.array([(um[c] + rng.normal(0, 8, k) - cal[c][0]) / cal[c][1] for c in channels])
             on_chunk(volts, actual)
             pos += k
-            time.sleep(0.002)
+            time.sleep(self.pace)
         return actual
 
 
@@ -524,3 +524,44 @@ def test_desktop_pause_and_change_dialog(env, fake_machines, monkeypatch):  # no
     assert not s.log.changes and w.log_table.rowCount() == 1
     sl.stop()
     w.close()
+
+
+@pytest.mark.parametrize("mode", ["fixed", "p1"])
+def test_live_with_garnsensor_p1(env, tmp_path, mode):  # noqa: F811
+    """Sensoptic on the box + Garnsensor P1 side by side (2026-12-11): rows with both sensors, the NI speed typed or
+    taken from the P1, both files, P1 status in the view."""
+    from ui.yarnscope.garnsensor.mock_device import MockSerial
+    from ui.yarnscope.garnsensor.session import P1Session
+    sm.set_daq(StreamDaq(pace=0.1))                             # ~10 s of yarn: the P1 (real time) keeps up
+    p1 = P1Session()
+    p1.connect(serial_obj=MockSerial(speed_m_min=764, realtime=True), simulated=True)
+    with pytest.raises(sm.MeasureError) as e:                  # no tara yet
+        sl.start(box="Dev2", head_name="OBD_5_192_M", connector="C2", speed_m_min=764, p1_session=p1, save=False)
+    assert e.value.code == "p1_not_ready"
+    p1.do_tara()
+    with pytest.raises(sm.MeasureError) as e:                  # P1 speed without the P1
+        sl.start(box="Dev2", head_name="OBD_5_192_M", connector="C2", speed_source="p1", save=False)
+    assert e.value.code == "p1_needed"
+    s = sl.start(box="Dev2", head_name="OBD_5_192_M", connector="C2", speed_m_min=764 if mode == "fixed" else None,
+                 speed_source=mode, window_m=5, save=True, name="99999_p1", p1_session=p1, p1_folder=tmp_path)
+    both = lambda: [r for r in s.view()["rows"] if all(x is not None for x in r["sensors"])]
+    _wait(lambda: len(both()) >= 2)
+    v = s.view()
+    assert v["speed_source"] == mode and [x["head"] for x in v["sensors"]] == ["OBD_5_192_M", "P1"]
+    assert v["p1"]["state"] == "measuring" and v["p1"]["simulated"] and v["p1"]["uncalibrated"]
+    r = both()[0]
+    assert r["sensors"][1]["fpm"] > 20 and r["sensors"][1]["d_um"] > 50 and r["p1_speed"] == pytest.approx(764, rel=0.03)
+    assert r["sensors"][0]["fpm"] > 20
+    if mode == "p1":
+        assert r["speed"] == pytest.approx(764, rel=0.03)      # the NI sensor placed with the P1 speed
+    b = s.bookmark(5)
+    assert len(b["sensors"]) == 2 and b["sensors"][1]["fpm"] > 20
+    ver = v["ver"]
+    sl.stop()
+    _wait(lambda: s.state in ("done", "error"))
+    v = s.view()
+    assert v["state"] == "done", v["error"]
+    assert any(f.endswith(".tdms") for f in v["files"]) and v["files"][-1].endswith(".h5")
+    assert (tmp_path / sm.MANUAL_DIR / v["files"][-1]).is_file()
+    assert p1.state == "ready"                                  # the P1 can measure again
+    assert all(r["v"] > ver for r in s.view(10**6, ver)["rows"])   # changed rows only
